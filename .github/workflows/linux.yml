@@ -279,7 +279,7 @@ jobs:
             libXfixes-devel libXi-devel libXrandr-devel libXtst-devel \
             wayland-devel wayland-protocols-devel libxkbcommon-devel ibus-devel \
             autoconf autoconf-archive automake libtool kernel-headers bison \
-            perl-IPC-Cmd perl-Time-Piece
+            perl-IPC-Cmd perl-Time-Piece systemd-devel
 
       - name: Set up vcpkg (manylinux)
         if: matrix.container && matrix.options.loadtests != 'OFF'
