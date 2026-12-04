@@ -95,6 +95,8 @@ if [[ "$FEATURE_LOADTESTS" =~ "Vulkan" && !(-d $VULKAN_SDK) ]]; then
   fi
   # Needed by SDL3 with X11 feature.
   sudo apt-get -qq install libxcursor-dev libxrandr-dev libxtst-dev
+  # Needed by pthread-stubs. Don't know source of this transitive dependency.
+  sudo apt-get -qq install autoconf autoconf-archive automake libtool
 fi
 
 if [[ (-n "$FEATURE_LOADTESTS" && "$FEATURE_LOADTESTS" != "OFF") || ("$FEATURE_TESTS" = "ON") ]]; then

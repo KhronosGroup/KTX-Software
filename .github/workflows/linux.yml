@@ -277,7 +277,8 @@ jobs:
             mesa-libGL-devel mesa-libEGL-devel \
             libX11-devel libXext-devel libXft-devel libXcursor-devel \
             libXfixes-devel libXi-devel libXrandr-devel libXtst-devel \
-            wayland-devel wayland-protocols-devel libxkbcommon-devel ibus-devel
+            wayland-devel wayland-protocols-devel libxkbcommon-devel ibus-devel \
+            autoconf autoconf-archive automake libtool
 
       - name: Set up vcpkg (manylinux)
         if: matrix.container && matrix.options.loadtests != 'OFF'
