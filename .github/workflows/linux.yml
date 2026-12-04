@@ -278,7 +278,8 @@ jobs:
             libX11-devel libXext-devel libXft-devel libXcursor-devel \
             libXfixes-devel libXi-devel libXrandr-devel libXtst-devel \
             wayland-devel wayland-protocols-devel libxkbcommon-devel ibus-devel \
-            autoconf autoconf-archive automake libtool kernel-headers bison
+            autoconf autoconf-archive automake libtool kernel-headers bison \
+            perl-IPC-Cmd
 
       - name: Set up vcpkg (manylinux)
         if: matrix.container && matrix.options.loadtests != 'OFF'
