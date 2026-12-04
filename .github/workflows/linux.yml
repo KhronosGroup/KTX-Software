@@ -432,10 +432,18 @@ jobs:
             -Source "${{ env.NUGET_FEED_URL }}"
 
       - name: script
+        id: buildstep
         env:
           VCPKG_BINARY_SOURCES: ${{ matrix.container && format('clear;files,{0},readwrite', env.VCPKG_CACHE_DIR) || format('clear;nuget,{0},readwrite', env.NUGET_FEED_URL) }}
         run: |
           ./scripts/build_linux.sh
+
+      - name: Upload log files if build fails
+        if: failure() && steps.buildstep.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: build_failure_artifacts_commit_sha_${{ github.sha }}
+          path: /opt/vcpkg/buildtrees/openssl/*.log
 
       - name: Check SIMD settings on RISC-V
         # BasisU has no RISC-V SIMD path and astc-encoder must fall back to its
