@@ -274,7 +274,7 @@ jobs:
         run: |
           dnf install -y --enablerepo=powertools zip unzip \
             pkgconf-pkg-config \
-            mesa-libGL-devel mesa-libEGL-devel \
+            mesa-libGL-devel mesa-libEGL-devel mesa-libGLU-devel \
             libX11-devel libXext-devel libXft-devel libXcursor-devel \
             libXfixes-devel libXi-devel libXrandr-devel libXtst-devel \
             wayland-devel wayland-protocols-devel libxkbcommon-devel ibus-devel \
