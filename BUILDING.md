@@ -177,6 +177,7 @@ On Ubuntu and Debian these can be installed via
 ```bash
 sudo apt install libgl1-mesa-glx libgl1-mesa-dev libvulkan-dev glslang-tools glslc
 sudo apt install libxcursor-dev libxrandr-dev libxtst-dev # For SDL3
+sudo apt autoconf autoconf-archive automake libtool linux-libc-dev bison # For assimp
 ```
 
 On Fedora and RedHat these can be installed via
@@ -184,6 +185,7 @@ On Fedora and RedHat these can be installed via
 ```bash
 sudo dnf install mesa-libGL mesa-libGL-devel glslang glslc vulkan-headers vulkan-loader
 sudo dnf install libXcursor-devel libXrandr-devel libXtst-devel # For SDL3
+sudo dnf autoconf autoconf-archive automake libtool kernel-headers bison # For assimp
 ```
 
 If you want to use Vulkan validation when running `vkloadtests`
