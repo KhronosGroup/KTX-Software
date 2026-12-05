@@ -236,7 +236,7 @@ jobs:
       # "script" step and maybe others so set it globally. Having it set
       # for x86_64 too, guarantees a consistent nuget known to work with
       # vcpkg binary caching.
-      VCPKG_FORCE_DOWNLOADED_BINARIES: 1
+      #VCPKG_FORCE_DOWNLOADED_BINARIES: 1
 
       VULKAN_SDK_VER: ${{ matrix.vk_sdk_ver || '' }}
 
@@ -362,7 +362,7 @@ jobs:
 
       - name: Install dotnet (for Nuget)
         if: matrix.options.loadtests != 'OFF' && !matrix.container
-        run: sudo apt-get install -y dotnet-sdk-10.0
+        run: sudo apt-get install -y dotnet10
 
       # Should a specific version of Python ever be wanted, use this.
 #      - name: Set up Python
@@ -419,17 +419,14 @@ jobs:
         # the fetched command. It is a .dotnet program.
         #  dotnet `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1`
         run: |
-          ${{ env.VCPKG_EXE }} fetch nuget | tail -n 1
-          NUGET=$(${{ env.VCPKG_EXE }} fetch nuget | tail -n 1)
-          echo $NUGET
-          dotnet $NUGET \
+          dotnet nuget \
             sources add \
             -Source "${{ env.NUGET_FEED_URL }}" \
             -StorePasswordInClearText \
             -Name GitHubPackages \
             -UserName "${{ env.USERNAME }}" \
             -Password "${{ secrets.GITHUB_TOKEN }}"
-          dotnet $NUGET \
+          dotnet nuget \
             setapikey "${{ secrets.GITHUB_TOKEN }}" \
             -Source "${{ env.NUGET_FEED_URL }}"
 
