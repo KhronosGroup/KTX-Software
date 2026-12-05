@@ -419,15 +419,13 @@ jobs:
         # the fetched command. It is a .dotnet program.
         #  dotnet `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1`
         run: |
-          dotnet nuget \
-            sources add \
+          dotnet nuget add source\
             -Source "${{ env.NUGET_FEED_URL }}" \
             -StorePasswordInClearText \
             -Name GitHubPackages \
             -UserName "${{ env.USERNAME }}" \
             -Password "${{ secrets.GITHUB_TOKEN }}"
-          dotnet nuget \
-            setapikey "${{ secrets.GITHUB_TOKEN }}" \
+          dotnet nuget setapikey "${{ secrets.GITHUB_TOKEN }}" \
             -Source "${{ env.NUGET_FEED_URL }}"
 
       - name: script
