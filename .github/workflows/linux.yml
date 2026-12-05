@@ -360,11 +360,9 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME_17_X64:-$JAVA_HOME_17_RISCV64}" >> $GITHUB_ENV
           ./scripts/install_linux.sh
 
-      - name: Install mono
-        if: matrix.options.loadtests != 'OFF' && !matrix.container && (matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest' || matrix.os == 'ubuntu-24.04-arm' || matrix.os == 'ubuntu-26.04-arm')
-        # This package was omitted from ubuntu-24.04 for some reason.
-        # mono is needed for adding NuGet sources for caching.
-        run: sudo apt-get install mono-complete
+      - name: Install dotnet (for Nuget)
+        if: matrix.options.loadtests != 'OFF' && !matrix.container
+        run: sudo apt-get install -y dotnet-sdk-10.0
 
       # Should a specific version of Python ever be wanted, use this.
 #      - name: Set up Python
@@ -418,16 +416,16 @@ jobs:
           USERNAME: KhronosGroup
         shell: bash
         # `vcpkg fetch nuget` fetches nuget and outputs the location of
-        # the fetched command. It is a .exe that runs in the mono VM.
+        # the fetched command. It is a .dotnet program.
         run: |
-          mono `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1` \
+          dotnet `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1` \
             sources add \
             -Source "${{ env.NUGET_FEED_URL }}" \
             -StorePasswordInClearText \
             -Name GitHubPackages \
             -UserName "${{ env.USERNAME }}" \
             -Password "${{ secrets.GITHUB_TOKEN }}"
-          mono `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1` \
+          dotnet `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1` \
             setapikey "${{ secrets.GITHUB_TOKEN }}" \
             -Source "${{ env.NUGET_FEED_URL }}"
 
