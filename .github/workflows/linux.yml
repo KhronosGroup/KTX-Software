@@ -417,15 +417,19 @@ jobs:
         shell: bash
         # `vcpkg fetch nuget` fetches nuget and outputs the location of
         # the fetched command. It is a .dotnet program.
+        #  dotnet `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1`
         run: |
-          dotnet `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1` \
+          NUGET=$(${{ env.VCPKG_EXE }} fetch nuget | tail -n 1)
+          echo $NUGET
+          dotnet
+          dotnet $NUGET \
             sources add \
             -Source "${{ env.NUGET_FEED_URL }}" \
             -StorePasswordInClearText \
             -Name GitHubPackages \
             -UserName "${{ env.USERNAME }}" \
             -Password "${{ secrets.GITHUB_TOKEN }}"
-          dotnet `${{ env.VCPKG_EXE }} fetch nuget | tail -n 1` \
+          dotnet $NUGET \
             setapikey "${{ secrets.GITHUB_TOKEN }}" \
             -Source "${{ env.NUGET_FEED_URL }}"
 
