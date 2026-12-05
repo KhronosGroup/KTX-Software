@@ -93,9 +93,11 @@ if [[ "$FEATURE_LOADTESTS" =~ "Vulkan" && !(-d $VULKAN_SDK) ]]; then
     tar xf ~/Downloads/$vsdk_tar_file
     popd
   fi
-  # Needed by SDL3 with X11 feature.
-  sudo apt-get -qq install libxcursor-dev libxrandr-dev libxtst-dev
-  # Needed by pthread-stubs. Don't know source of this transitive dependency.
+  # Needed by SDL3.
+  sudo apt-get -qq install libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev \
+       libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libudev-dev
+  # Needed by pthread-stubs speex && alsa. Don't know source of the first two transitive
+  # dependencies. The third is from SDL3. Only pthread-stubs needs autoconf-archive
   sudo apt-get -qq install autoconf autoconf-archive automake libtool
   # Needed by openssl. Don't know source of this transitive dependency.
   sudo apt-get -qq install linux-libc-dev
