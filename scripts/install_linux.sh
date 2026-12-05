@@ -86,7 +86,7 @@ if [[ "$FEATURE_LOADTESTS" =~ "Vulkan" && !(-d $VULKAN_SDK) ]]; then
   else
     echo "Download Vulkan SDK"
     vsdk_tar_file=vulkansdk-linux-$ARCH-$VULKAN_SDK_VER.tar.xz
-    wget -P ~/Downloads https://vulkan.lunarg.com/sdk/download/$VULKAN_SDK_VER/linux/$vsdk_tar_file 
+    wget -P ~/Downloads https://vulkan.lunarg.com/sdk/download/$VULKAN_SDK_VER/linux/$vsdk_tar_file
     echo "Install Vulkan SDK"
     mkdir -p $VULKAN_INSTALL_DIR
     pushd $VULKAN_INSTALL_DIR
@@ -94,10 +94,12 @@ if [[ "$FEATURE_LOADTESTS" =~ "Vulkan" && !(-d $VULKAN_SDK) ]]; then
     popd
   fi
   # Needed by SDL3.
-  sudo apt-get -qq install libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev \
-       libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libudev-dev
-  # Needed by pthread-stubs speex && alsa. Don't know source of the first two transitive
-  # dependencies. The third is from SDL3. Only pthread-stubs needs autoconf-archive
+  sudo apt-get -qq install libx11-dev libxext-dev libxcursor-dev libxi-dev \
+       libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev libwayland-dev \
+       libxkbcommon-dev libegl-dev libudev-dev
+  # Needed by pthread-stubs speex && alsa. Don't know source of the first two
+  # transitive dependencies. The third is from SDL3. Only pthread-stubs needs
+  # autoconf-archive
   sudo apt-get -qq install autoconf autoconf-archive automake libtool
   # Needed by openssl. Don't know source of this transitive dependency.
   sudo apt-get -qq install linux-libc-dev
