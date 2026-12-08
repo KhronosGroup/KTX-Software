@@ -57,7 +57,7 @@ jobs:
     #needs: formatting
     strategy:
       matrix:
-        os: [ ubuntu-latest ]
+        os: [ ubuntu-24.04 ]
         generator: [ Ninja ]
         arch: [ x86_64 ]
         compiler: [ gcc ]
