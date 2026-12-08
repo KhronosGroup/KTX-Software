@@ -2,7 +2,7 @@
 # Copyright 2015-2020 The Khronos Group Inc.
 # SPDX-License-Identifier: Apache-2.0
 
-set -e
+set -e -x
 
 # Install mono from the Ubuntu repo. Download and extract and install
 # the ca-certificates-mono package from the older (6.12) mono web site.
@@ -19,9 +19,10 @@ set -e
 apt-get update
 apt-get install -y mono-complete wget ca-certificates
 
+echo "cd to /tmp and wget mono certificates."
 cd /tmp
-wget -q "https://download.mono-project.com/repo/ubuntu/pool/main/m/mono/ca-certificates-mono_6.13.0.1204-0nightly6+ubuntu2004b1_all.deb" \
-  -O ca-certificates-mono.debExpand commentComment on lines R8 to R9Resolved
+wget "https://download.mono-project.com/repo/ubuntu/pool/main/m/mono/ca-certificates-mono_6.13.0.1204-0nightly6+ubuntu2004b1_all.deb" \
+  -O ca-certificates-mono.deb
 
 EXPECTED_SHA256="e7674fd2442c9c8c1b303659ad50eefbd1b27878fcfe8a87242a2d526e3b4092"
 ACTUAL_SHA256=$(sha256sum ca-certificates-mono.deb | awk '{print $1}')
