@@ -365,7 +365,7 @@ jobs:
         # This package was omitted from ubuntu-24.04 for some reason.
         # mono is needed for adding NuGet sources for caching.
         run: |
-          sudo apt-get install mono-complete
+          sudo apt-get install mono-complete ca-certificates-mono
           sudo cert-sync /etc/ssl/certs/ca-certificates.crt
 
       # Should a specific version of Python ever be wanted, use this.
