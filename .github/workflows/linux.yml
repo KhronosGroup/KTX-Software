@@ -360,7 +360,7 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME_17_X64:-$JAVA_HOME_17_RISCV64}" >> $GITHUB_ENV
           ./scripts/install_linux.sh
 
-      - name: Install mono (and certsm¥, if Ubuntu 26.06)
+      - name: Install mono (and certs, if Ubuntu 26.06)
         # mono has not been included in runners since 22.04.
         # See the script for comment explaining why it is necessary.
         if: matrix.options.loadtests != 'OFF' && !matrix.container
