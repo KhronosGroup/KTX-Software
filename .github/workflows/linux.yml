@@ -364,8 +364,14 @@ jobs:
         if: matrix.options.loadtests != 'OFF' && !matrix.container && (matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest' || matrix.os == 'ubuntu-24.04-arm' || matrix.os == 'ubuntu-26.04-arm')
         # This package was omitted from ubuntu-24.04 for some reason.
         # mono is needed for adding NuGet sources for caching.
+        run: sudo apt-get install
+
+      - name: Install mono certificate store on Ubuntu 26.04+
+        # Mon's built-in certificate store does not work with OpenSSL 3.5 (Ubuntu 26.04+). Install
+        # tool to sync its store with the OS store to get updated certificates.
+        if: matrix.options.loadtests != 'OFF' && !matrix.container && (matrix.os == 'ubuntu-latest' || matrix.os == 'ubuntu-26.04-arm')
         run: |
-          sudo apt-get install mono-complete ca-certificates-mono
+          sudo apt-get install cli-mono
           sudo cert-sync /etc/ssl/certs/ca-certificates.crt
 
       # Should a specific version of Python ever be wanted, use this.
