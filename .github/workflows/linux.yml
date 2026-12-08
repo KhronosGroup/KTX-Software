@@ -360,19 +360,13 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME_17_X64:-$JAVA_HOME_17_RISCV64}" >> $GITHUB_ENV
           ./scripts/install_linux.sh
 
-      - name: Install mono
-        if: matrix.options.loadtests != 'OFF' && !matrix.container && (matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest' || matrix.os == 'ubuntu-24.04-arm' || matrix.os == 'ubuntu-26.04-arm')
-        # This package was omitted from ubuntu-24.04 for some reason.
-        # mono is needed for adding NuGet sources for caching.
-        run: sudo apt-get install
-
-      - name: Install mono certificate store on Ubuntu 26.04+
-        # Mon's built-in certificate store does not work with OpenSSL 3.5 (Ubuntu 26.04+). Install
-        # tool to sync its store with the OS store to get updated certificates.
-        if: matrix.options.loadtests != 'OFF' && !matrix.container && (matrix.os == 'ubuntu-latest' || matrix.os == 'ubuntu-26.04-arm')
+      - name: Install mono (and certs if necessary)
+        # mono has not been included in runners since 22.04.
+        # See the script for comment explaining why it is necessary.
+        if: (matrix.options.loadtests != 'OFF' && !matrix.container)
         run: |
-          sudo apt-get install cli-mono
-          sudo cert-sync /etc/ssl/certs/ca-certificates.crt
+          ${{ matrix.os == 'ubuntu-24.04' && 'sudo apt-get install -y mono-complete' || '' }}
+          ${{ (matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-latest') && 'sudo scripts/install_mono_with_certs.sh' || '' }}
 
       # Should a specific version of Python ever be wanted, use this.
 #      - name: Set up Python
