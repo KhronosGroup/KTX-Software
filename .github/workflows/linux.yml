@@ -361,7 +361,7 @@ jobs:
       - name: Synchronize mono certificates with OS's.
         # See the script for comment explaining why this step is necessary.
         if: (matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-26.04-arm' || matrix.os == 'ubuntu-latest') && !matrix.container
-        run: sudo scripts/sync_mono_certs.sh'
+        run: sudo scripts/sync_mono_certs.sh
 
       # Should a specific version of Python ever be wanted, use this.
 #      - name: Set up Python
