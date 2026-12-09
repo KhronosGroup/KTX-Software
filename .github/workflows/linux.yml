@@ -346,14 +346,14 @@ jobs:
       - name: before_install
         # YAML reads a leading ! as a tag, so a condition that starts with !
         # needs ${{ }} even in an if.
-        if: !matrix.container
+        if: ${{ !matrix.container }}
         run: |
           echo -n "Running on the following GitHub Actions CI runner: " && uname -a
           echo -n "CMake version on the runner is " && cmake --version
           sudo apt-get update
 
       - name: install
-        if: !matrix.container
+        if: ${{ !matrix.container }}
         run: |
           # Java env var names differ per runner architecture. x86_64 images use
           # JAVA_HOME_17_X64; the RISE riscv64 image uses JAVA_HOME_17_RISCV64.
