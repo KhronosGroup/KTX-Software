@@ -217,25 +217,18 @@ jobs:
 
       VCPKG_INSTALL_OPTIONS: ${{ matrix.vcpkg_install_options && matrix.vcpkg_install_options || '' }}
 
-      # The ubuntu-22.04 runners have a system install of nuget 6.6.1.2 in
-      # /usr/bin which vcpkg uses instead of fetching its own. Later runners
-      # do not. This works fine on x86_64 runners but not on aarch64 runners.
-      # It is a script not a .net executable so, as vcpkg always attempts to
-      # run nuget via the mono .net VM, it fails with "'/usr/bin/nuget': File
-      # does not contain a valid CIL image." With a monstrous hack to
-      # workaround this and have /usr/bin/nuget run, vcpkg caching no longer
-      # works properly. (It did when the hack was first put in place.)
-      # Packages aren't found when queried yet attempts to push built packages
-      # get an "already pushed" error.
-      #
-      # Setting this variable forces vcpkg to ignore the system nuget and to
-      # download and use its own nuget binary.
+      # Forces vcpkg to ignore any system installed nuget and always use
+      # use the nuget binary it downloads.
       #
       # N.B. Setting this just for the "Add Nuget sources" step, where the
       # fetch is done, is insufficient. It is definitely needed for the
-      # "script" step and maybe others so set it globally. Having it set
-      # for x86_64 too, guarantees a consistent nuget known to work with
-      # vcpkg binary caching.
+      # "script" step and maybe others so set it globally.
+      #
+      # Ubuntu 22.04 runners and earlier had nuget installed. On the aarch64
+      # runners it was a script, not a .Net executable, thus failing with
+      # "'/usr/bin/nuget': File does not contain a valid CIL image." when
+      # vcpkg tried to run it via the mono .Net VM. Set this, even though
+      # Ubuntu 22.04 runners are no longer supported. Safety first.
       VCPKG_FORCE_DOWNLOADED_BINARIES: 1
 
       VULKAN_SDK_VER: ${{ matrix.vk_sdk_ver || '' }}
@@ -362,11 +355,13 @@ jobs:
 
       - name: Install mono (and certs, if Ubuntu 26.06)
         # mono has not been included in runners since 22.04.
-        # See the script for comment explaining why it is necessary.
         if: matrix.options.loadtests != 'OFF' && !matrix.container
-        run: |
-          ${{ (matrix.os == 'ubuntu-24.04'  || matrix.os == 'ubuntu-26.04-arm') && 'sudo apt-get install -y mono-complete' || '' }}
-          ${{ (matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-26.04-arm' || matrix.os == 'ubuntu-latest') && 'sudo scripts/install_mono_with_certs.sh' || '' }}
+        run: sudo apt-get install -y mono-complete
+
+      - name: Synchronize mono certificates with OS's.
+        # See the script for comment explaining why this step is necessary.
+        if: (matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-26.04-arm' || matrix.os == 'ubuntu-latest') && !matrix.container
+        run: sudo scripts/sync_mono_certs.sh'
 
       # Should a specific version of Python ever be wanted, use this.
 #      - name: Set up Python
