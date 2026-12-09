@@ -26,7 +26,7 @@ set -e
 # the source of this script.
 
 apt-get update
-apt-get install -y ca-certificates
+apt-get install -qq -y ca-certificates
 
 cd /tmp
 wget -q "https://download.mono-project.com/repo/ubuntu/pool/main/m/mono/ca-certificates-mono_6.13.0.1204-0nightly6+ubuntu2004b1_all.deb" \

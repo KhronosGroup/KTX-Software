@@ -356,7 +356,7 @@ jobs:
       - name: Install mono
         # mono has not been included in runners since 22.04.
         if: matrix.options.loadtests != 'OFF' && !matrix.container
-        run: sudo apt-get install -y mono-complete
+        run: sudo apt-get install -qq -y mono-complete
 
       - name: Synchronize mono certificates with OS's.
         # See the script for comment explaining why this step is necessary.
