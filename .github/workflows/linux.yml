@@ -346,14 +346,14 @@ jobs:
       - name: before_install
         # YAML reads a leading ! as a tag, so a condition that starts with !
         # needs ${{ }} even in an if.
-        if: ${{ !matrix.container }}
+        if: !matrix.container
         run: |
           echo -n "Running on the following GitHub Actions CI runner: " && uname -a
           echo -n "CMake version on the runner is " && cmake --version
           sudo apt-get update
 
       - name: install
-        if: ${{ !matrix.container }}
+        if: !matrix.container
         run: |
           # Java env var names differ per runner architecture. x86_64 images use
           # JAVA_HOME_17_X64; the RISE riscv64 image uses JAVA_HOME_17_RISCV64.
@@ -365,8 +365,8 @@ jobs:
         # See the script for comment explaining why it is necessary.
         if: matrix.options.loadtests != 'OFF' && !matrix.container
         run: |
-          ${{ matrix.os == 'ubuntu-24.04' && 'sudo apt-get install -y mono-complete' || '' }}
-          ${{ (matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-latest') && 'sudo scripts/install_mono_with_certs.sh' || '' }}
+          ${{ (matrix.os == 'ubuntu-24.04'  || matrix.os == 'ubuntu-26.04-arm') && 'sudo apt-get install -y mono-complete' || '' }}
+          ${{ (matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-26.04-arm' || matrix.os == 'ubuntu-latest') && 'sudo scripts/install_mono_with_certs.sh' || '' }}
 
       # Should a specific version of Python ever be wanted, use this.
 #      - name: Set up Python
