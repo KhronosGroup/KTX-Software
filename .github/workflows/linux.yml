@@ -218,7 +218,7 @@ jobs:
       VCPKG_INSTALL_OPTIONS: ${{ matrix.vcpkg_install_options && matrix.vcpkg_install_options || '' }}
 
       # Forces vcpkg to ignore any system installed nuget and always use
-      # use the nuget binary it downloads.
+      # the nuget binary it downloads.
       #
       # N.B. Setting this just for the "Add Nuget sources" step, where the
       # fetch is done, is insufficient. It is definitely needed for the
