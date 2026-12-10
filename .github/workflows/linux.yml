@@ -217,25 +217,18 @@ jobs:
 
       VCPKG_INSTALL_OPTIONS: ${{ matrix.vcpkg_install_options && matrix.vcpkg_install_options || '' }}
 
-      # The ubuntu-22.04 runners have a system install of nuget 6.6.1.2 in
-      # /usr/bin which vcpkg uses instead of fetching its own. Later runners
-      # do not. This works fine on x86_64 runners but not on aarch64 runners.
-      # It is a script not a .net executable so, as vcpkg always attempts to
-      # run nuget via the mono .net VM, it fails with "'/usr/bin/nuget': File
-      # does not contain a valid CIL image." With a monstrous hack to
-      # workaround this and have /usr/bin/nuget run, vcpkg caching no longer
-      # works properly. (It did when the hack was first put in place.)
-      # Packages aren't found when queried yet attempts to push built packages
-      # get an "already pushed" error.
-      #
-      # Setting this variable forces vcpkg to ignore the system nuget and to
-      # download and use its own nuget binary.
+      # Forces vcpkg to ignore any system installed nuget and always use
+      # the nuget binary it downloads.
       #
       # N.B. Setting this just for the "Add Nuget sources" step, where the
       # fetch is done, is insufficient. It is definitely needed for the
-      # "script" step and maybe others so set it globally. Having it set
-      # for x86_64 too, guarantees a consistent nuget known to work with
-      # vcpkg binary caching.
+      # "script" step and maybe others so set it globally.
+      #
+      # Ubuntu 22.04 runners and earlier had nuget installed. On the aarch64
+      # runners it was a script, not a .Net executable, thus failing with
+      # "'/usr/bin/nuget': File does not contain a valid CIL image." when
+      # vcpkg tried to run it via the mono .Net VM. Set this, even though
+      # Ubuntu 22.04 runners are no longer supported. Safety first.
       VCPKG_FORCE_DOWNLOADED_BINARIES: 1
 
       VULKAN_SDK_VER: ${{ matrix.vk_sdk_ver || '' }}
@@ -274,10 +267,12 @@ jobs:
         run: |
           dnf install -y --enablerepo=powertools zip unzip \
             pkgconf-pkg-config \
-            mesa-libGL-devel mesa-libEGL-devel \
+            mesa-libGL-devel mesa-libEGL-devel mesa-libGLU-devel \
             libX11-devel libXext-devel libXft-devel libXcursor-devel \
             libXfixes-devel libXi-devel libXrandr-devel libXtst-devel \
-            wayland-devel wayland-protocols-devel libxkbcommon-devel ibus-devel
+            wayland-devel wayland-protocols-devel libxkbcommon-devel ibus-devel \
+            autoconf autoconf-archive automake libtool kernel-headers bison \
+            perl-IPC-Cmd perl-Time-Piece systemd-devel
 
       - name: Set up vcpkg (manylinux)
         if: matrix.container && matrix.options.loadtests != 'OFF'
@@ -359,10 +354,14 @@ jobs:
           ./scripts/install_linux.sh
 
       - name: Install mono
-        if: matrix.options.loadtests != 'OFF' && !matrix.container && (matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest' || matrix.os == 'ubuntu-24.04-arm' || matrix.os == 'ubuntu-26.04-arm')
-        # This package was omitted from ubuntu-24.04 for some reason.
-        # mono is needed for adding NuGet sources for caching.
-        run: sudo apt-get install mono-complete
+        # mono has not been included in runners since 22.04.
+        if: matrix.options.loadtests != 'OFF' && !matrix.container
+        run: sudo apt-get install -qq -y mono-complete
+
+      - name: Synchronize mono certificates with OS's.
+        # See the script for comment explaining why this step is necessary.
+        if: matrix.options.loadtests != 'OFF' && !matrix.container && (matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-26.04-arm' || matrix.os == 'ubuntu-latest')
+        run: sudo scripts/sync_mono_certs.sh
 
       # Should a specific version of Python ever be wanted, use this.
 #      - name: Set up Python
@@ -430,10 +429,20 @@ jobs:
             -Source "${{ env.NUGET_FEED_URL }}"
 
       - name: script
+        id: buildstep
         env:
           VCPKG_BINARY_SOURCES: ${{ matrix.container && format('clear;files,{0},readwrite', env.VCPKG_CACHE_DIR) || format('clear;nuget,{0},readwrite', env.NUGET_FEED_URL) }}
         run: |
           ./scripts/build_linux.sh
+
+       # No way to automatically determine which vcpkg build failed and
+       # which log to upload so keep commented out unless needed.
+#      - name: Upload log files if build fails
+#        if: failure() && steps.buildstep.outcome == 'failure'
+#        uses: actions/upload-artifact@v7
+#        with:
+#          name: build_failure_artifacts_commit_sha_${{ github.sha }}
+#          path: /opt/vcpkg/buildtrees/openssl/config-arm64-linux-*.log
 
       - name: Check SIMD settings on RISC-V
         # BasisU has no RISC-V SIMD path and astc-encoder must fall back to its
