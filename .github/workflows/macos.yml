@@ -87,8 +87,9 @@ jobs:
             arch: x86_64
             options: {
               config: 'Debug,Release', platform: macOS,
-               doc: ON, jni: ON, loadtests: OpenGL+Vulkan, py: ON, tools: ON, tools_cts: ON,
-               package: YES, sse: ON, opencl: OFF
+              # loadtests: OFF because brew install of nuget no longer works on x64_64.
+              doc: ON, jni: ON, loadtests: OFF, py: ON, tools: ON, tools_cts: ON,
+              package: YES, sse: ON, opencl: OFF
             }
           - name: Build for iOS
             os: macos-latest
