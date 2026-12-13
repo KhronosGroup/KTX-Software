@@ -20,7 +20,7 @@ if(${CMAKE_VERSION} VERSION_LESS 4.5)
 endif()
 
 function(ktx_print_variables)
-  # Can't use if(COMMAND ...) because the cmake_language command as added in
+  # Can't use if(COMMAND ...) because the cmake_language command was added in
   # 3.18 but the PRINT_VARIABLES replacement for cmake_print_variables was
   # only added in 4.5.
   if(${CMAKE_VERSION} VERSION_GREATER_EQUAL 4.5)
