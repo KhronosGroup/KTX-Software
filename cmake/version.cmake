@@ -6,7 +6,7 @@
 #
 
 include(GetGitRevisionDescription)
-include(CMakePrintHelpers)
+include(KtxPrintVariables)
 
 find_package(Bash REQUIRED)
 
@@ -128,7 +128,7 @@ else()
     set(MKV_VERSION_OPT -v ${KTX_GIT_VERSION_FULL})
 endif()
 #message("KTX git full version: ${KTX_GIT_VERSION_FULL}")
-#cmake_print_variables(MKV_VERSION_OPT)
+#ktx_print_variables(MKV_VERSION_OPT)
 
 # First try a full regex ( vMAJOR.MINOR.PATCH-TWEAK )
 string(REGEX MATCH "^v([0-9]*)\.([0-9]*)\.([0-9]*)(-[^\.]*)"
@@ -174,13 +174,13 @@ endif()
 set(KTX_VERSION ${KTX_VERSION_MAJOR}.${KTX_VERSION_MINOR}.${KTX_VERSION_PATCH})
 set(KTX_VERSION_FULL ${KTX_VERSION}${KTX_VERSION_TWEAK})
 
-#cmake_print_variables(KTX_VERSION KTX_VERSION_FULL)
-#cmake_print_variables(KTX_VERSION_MAJOR KTX_VERSION_MINOR KTX_VERSION_PATCH KTX_VERSION_TWEAK)
+#ktx_print_variables(KTX_VERSION KTX_VERSION_FULL)
+#ktx_print_variables(KTX_VERSION_MAJOR KTX_VERSION_MINOR KTX_VERSION_PATCH KTX_VERSION_TWEAK)
 
 function( create_version_header dest_path target )
 
-    # N.B. cmake_print_variables(CMAKE_CURRENT_FUNCTION_LIST_DIR) will
-    # print the location of the cmake_print_variables function.
+    # N.B. ktx_print_variables(CMAKE_CURRENT_FUNCTION_LIST_DIR) will
+    # print the location of the ktx_print_variables function.
     set( mkversion "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../scripts/mkversion" )
     set( version_h_output ${PROJECT_SOURCE_DIR}/${dest_path}/version.h)
     if(CMAKE_HOST_WIN32)

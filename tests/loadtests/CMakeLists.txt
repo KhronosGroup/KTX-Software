@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 #if(WIN32)
-#    cmake_print_variables(
+#    ktx_print_variables(
 #        CMAKE_SYSTEM_VERSION
 #        CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION
 #    )
@@ -28,7 +28,7 @@ if(NOT EMSCRIPTEN)
     # no time to experiment, so tests that use assimp are omitted from
     # loadtests when building for the web.
     find_package(assimp REQUIRED CONFIG REQUIRED)
-    #cmake_print_variables(assimp_LIBRARIES)
+    #ktx_print_variables(assimp_LIBRARIES)
     set( LOAD_TEST_COMMON_LIBS assimp::assimp)
 else()
     set( LOAD_TEST_COMMON_LIBS )

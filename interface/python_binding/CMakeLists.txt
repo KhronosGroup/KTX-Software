@@ -114,7 +114,7 @@ normalize_version(KTX_VERSION_NORMALIZED ${KTX_VERSION_FULL})
 set(DIST_DIR ${KTX_BUILD_DIR}/interface/python_binding/dist)
 set(SOURCE_ARCHIVE_BASENAME ${DIST_DIR}/pyktx-${KTX_VERSION_NORMALIZED})
 
-cmake_print_variables(BASH_EXECUTABLE)
+#ktx_print_variables(BASH_EXECUTABLE)
 add_custom_command(
     TARGET pyktx
     POST_BUILD
