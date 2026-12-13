@@ -72,9 +72,9 @@ if(POLICY CMP0127)
     cmake_policy(SET CMP0127 NEW)
 endif()
 
-# Beware of using cmake_print_variables for variables with function
+# Beware of using ktx_print_variables for variables with function
 # dependent values, e.g. ARGN and CMAKE_CURRENT_FUNCTION_LIST_DIR.
-include(CMakePrintHelpers)
+include(KtxPrintVariables)
 include(CMakeDependentOption)
 
 include(${KTX_ROOT_DIR}/cmake/codesign.cmake) # Needs APPLE_*_OS values.

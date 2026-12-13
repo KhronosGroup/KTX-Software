@@ -49,7 +49,7 @@ if(APPLE)
     endif()
 endif()
 
-#cmake_print_variables(
+#ktx_print_variables(
 #    Vulkan_LIBRARIES
 #    Vulkan_LIBRARY_REAL_PATH_NAME
 #    Vulkan_LIBRARY_REAL_FILE_NAME

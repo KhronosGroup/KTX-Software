@@ -104,7 +104,7 @@ jobs:
       run: pip install virtualenv
 
     - name: Install Doxygen
-      uses: ssciwr/doxygen-install@v1
+      uses: ssciwr/doxygen-install@v2
 
     - name: Install Graphviz
       uses: ./.github/actions/setup-graphviz
