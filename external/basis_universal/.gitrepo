@@ -6,7 +6,7 @@
 [subrepo]
 	remote = https://github.com/KhronosGroup/basis_universal.git
 	branch = fixes_for_ktx
-	commit = 7d68d61f72931180fc0b9e655675541ba6909b6a
-	parent = 8460d97f42e156e7e4624143d1e0517045e4c789
+	commit = dc70419a777725334d368885549b1c84ebfeee1c
+	parent = c61ff9ddb1dd96f16c8adcb8a67f4d2eb8db2d1e
 	method = merge
 	cmdver = 0.4.9
