@@ -56,6 +56,9 @@ on:
   workflow_dispatch:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   check-libktx-only:
     strategy:
@@ -99,6 +102,7 @@ jobs:
         # Fetch all history to make sure tags are
         # included (used for version creation)
         fetch-depth: 0
+        persist-credentials: false
 
     - name: Fetch test image from LFS and check it out
       run: git lfs fetch ${{ env.KTX2_TEST_FILE }} && git lfs checkout ${{ env.KTX2_TEST_FILE }}

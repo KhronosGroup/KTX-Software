@@ -59,6 +59,9 @@ on:
 #      - 'v[0-9]+\.[0-9]+\.[0-9]+'
 #      - 'v[0-9]+\.[0-9]+\.[0-9]+-*'
 
+permissions:
+  contents: read
+
 env:
   GIT_LFS_SKIP_SMUDGE: 1
   INPUT_PRERELEASE: ${{ inputs.prerelease }}
@@ -79,6 +82,8 @@ jobs:
     # Maybe it is possible to test for a release tag here too.
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up .netrc
         env:
@@ -116,6 +121,8 @@ jobs:
     # Maybe it is possible to test for a release tag here too.
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up .netrc
         env:

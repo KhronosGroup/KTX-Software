@@ -48,6 +48,9 @@ on:
   workflow_dispatch:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   mingw:
     defaults:
@@ -72,6 +75,7 @@ jobs:
         # Fetch all history to make sure tags are
         # included (used for version creation)
         fetch-depth: 0
+        persist-credentials: false
 
     - name: GCC Version
       run: gcc --version # If this fails MINGW is not setup correctly

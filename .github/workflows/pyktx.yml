@@ -94,6 +94,7 @@ jobs:
           # Fetch all history to make sure tags are
           # included (used for version creation)
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Force fetch provoking tag's annotation.
         # Work around https://github.com/actions/checkout/issues/290.

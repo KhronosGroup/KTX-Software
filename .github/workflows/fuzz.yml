@@ -72,6 +72,7 @@ jobs:
         with:
           # libktx derives its version from the tags.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Fetch the seed files from LFS
         run: git lfs pull --include="tests/resources/ktx,tests/resources/ktx2"

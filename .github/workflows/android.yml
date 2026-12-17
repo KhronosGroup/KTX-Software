@@ -67,6 +67,7 @@ jobs:
         # Fetch all history to make sure tags are
         # included (used for version creation)
         fetch-depth: 0
+        persist-credentials: false
 
     - uses: nttld/setup-ndk@v1
       id: setup-ndk
