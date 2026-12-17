@@ -168,7 +168,7 @@ jobs:
       VULKAN_SDK_VERSION: 1.4.363.0
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         # Fetch all history to make sure tags are
         # included (used for version creation)
@@ -194,7 +194,7 @@ jobs:
 
     - name: Install Doxygen
       if: matrix.options.doc == 'ON'
-      uses: ssciwr/doxygen-install@v2
+      uses: ssciwr/doxygen-install@v2.0.4
 
     - name: Install Graphviz
       if: matrix.options.doc == 'ON'
@@ -217,7 +217,7 @@ jobs:
       # Maintaining cross-platform access is desirable so the code can be
       # easily copied to a multi-platform workflow. NUGET_FEED_URL is set
       # here to keep the vcpkg cache environment variables together.
-      uses: actions/github-script@v8
+      uses: actions/github-script@v8.0.0
       with:
         # JSON in use here. #<comments> in the script will break it.
         # Pre-installed vcpkg location is indicated by a non-standard env.
@@ -253,7 +253,7 @@ jobs:
 
     - name: Set up JDK.
       if: matrix.options.jni == 'ON' && matrix.check_mkvk != 'ONLY'
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@v5.7.0
       with:
         distribution: 'temurin'
         java-version: ${{ matrix.java-version }}
@@ -270,7 +270,7 @@ jobs:
     # Install a version that works.
     - name: Set up Python 3.12
       if: matrix.options.py == 'ON' && matrix.check_mkvk != 'ONLY'
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v6.3.0
       with:
         python-version: '3.12'
 
@@ -357,7 +357,7 @@ jobs:
     # job would attempt to upload a same-named artifact.
     - name: Upload artifact Install Package
       if: matrix.options.package == 'YES' && matrix.toolset == 'CLangCL'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: KTX-Software-${{env.KTX_VERSION}}-Windows-${{matrix.arch}}
         path: ${{env.BUILD_DIR}}/KTX-Software-*.exe*
@@ -365,13 +365,13 @@ jobs:
 
     - name: Upload artifact pyktx
       if: matrix.options.package == 'YES' && matrix.options.py == 'ON' && matrix.toolset == 'CLangCL'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: pyktx-${{env.KTX_VERSION}}-Windows-${{matrix.arch}}
         path: ${{env.BUILD_DIR}}/${{env.PYTHON_DIST_DIR}}
 
     - name: Upload to Release
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@v3.0.6
       if: matrix.options.package == 'YES' && matrix.toolset == 'CLangCL' && github.event_name == 'push' && github.ref_type == 'tag'
       with:
         draft: true

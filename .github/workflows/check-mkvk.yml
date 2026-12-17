@@ -65,7 +65,7 @@ jobs:
       WERROR: ON
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         persist-credentials: false
 

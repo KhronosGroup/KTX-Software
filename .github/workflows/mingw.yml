@@ -70,7 +70,7 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         # Fetch all history to make sure tags are
         # included (used for version creation)
@@ -111,7 +111,7 @@ jobs:
 
     - name: Upload generated CTS output files if CTS tests fail
       if: failure() && steps.teststep.outcome == 'failure'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: cts_failure_artifacts_commit_sha_${{ github.sha }}
         path: tests/cts/clitests/output

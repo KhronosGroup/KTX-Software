@@ -68,7 +68,7 @@ jobs:
       # its file and line.
       UBSAN_OPTIONS: print_stacktrace=1
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
         with:
           # libktx derives its version from the tags.
           fetch-depth: 0
@@ -122,7 +122,7 @@ jobs:
 
       - name: Upload findings
         if: failure() && steps.fuzz10.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: fuzz-findings-${{ matrix.target }}
           path: ${{ env.FUZZ_BUILD_DIR }}/findings/

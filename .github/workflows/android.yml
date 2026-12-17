@@ -62,14 +62,14 @@ jobs:
       WERROR: ON
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         # Fetch all history to make sure tags are
         # included (used for version creation)
         fetch-depth: 0
         persist-credentials: false
 
-    - uses: nttld/setup-ndk@v1
+    - uses: nttld/setup-ndk@v1.6.0
       id: setup-ndk
       with:
         ndk-version: r27d
@@ -125,7 +125,7 @@ jobs:
     # by the preceding steps and uploads the zip.
     - name: upload artifact
       id: upload-artifact
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: KTX-Software-${{env.KTX_VERSION}}-Android
         path: install-android
@@ -142,7 +142,7 @@ jobs:
         sha1sum $zip_basename.zip > $zip_basename.zip.sha1
 
     - name: Upload To Release
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@v3.0.6
       if: github.event_name == 'push' && github.ref_type == 'tag'
       with:
         draft: true

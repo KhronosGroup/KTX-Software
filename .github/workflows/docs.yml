@@ -81,7 +81,7 @@ jobs:
       BUILD_DIR: build
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         # Fetch all history to make sure tags are
         # included (used for version creation)
@@ -94,7 +94,7 @@ jobs:
       run: git fetch -f origin ${{ github.ref }}:${{ github.ref }}
 
     - name: Set up Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v6.3.0
       with:
         python-version: '>=3.11 <4.x'
 
@@ -108,7 +108,7 @@ jobs:
       run: pip install virtualenv
 
     - name: Install Doxygen
-      uses: ssciwr/doxygen-install@v2
+      uses: ssciwr/doxygen-install@v2.0.4
 
     - name: Install Graphviz
       uses: ./.github/actions/setup-graphviz
@@ -130,7 +130,7 @@ jobs:
     - name: Upload generated HTML documentation for GitHub Pages
       if: matrix.os == 'ubuntu-latest'
       id: deployment
-      uses: actions/upload-pages-artifact@v5
+      uses: actions/upload-pages-artifact@v5.0.1
       with:
         path: ${{ env.BUILD_DIR }}/docs/html
 
@@ -160,4 +160,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v4.0.5

@@ -89,7 +89,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '13.3'
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
         with:
           # Fetch all history to make sure tags are
           # included (used for version creation)
@@ -151,13 +151,13 @@ jobs:
             assert not sysconfig.get_config_var('Py_GIL_DISABLED') or not sys._is_gil_enabled()"
 
       - name: Upload artifact pyktx
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: pyktx-wheels-${{ matrix.os }}
           path: wheelhouse/*.whl
 
       - name: Upload to Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.0.6
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
           draft: true
