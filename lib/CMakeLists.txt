@@ -535,7 +535,11 @@ macro(common_libktx_settings target enable_write library_type)
 endmacro(common_libktx_settings)
 
 macro(add_lib_dependencies target lib)
-    if(NOT BUILD_SHARED_LIBS)
+    if(CMAKE_GENERATOR STREQUAL "Xcode" AND NOT BUILD_SHARED_LIBS)
+        # Xcode does not handle TARGET_OBJECTS reliably in static libraries.
+        target_include_directories(${target} PRIVATE $<TARGET_PROPERTY:${lib},INTERFACE_INCLUDE_DIRECTORIES>)
+        target_link_libraries(${target} INTERFACE "$<BUILD_INTERFACE:${lib}>")
+    elseif(NOT BUILD_SHARED_LIBS)
         # Make a single static library to simplify linking.
         target_sources(${target} PRIVATE $<TARGET_OBJECTS:${lib}>)
         target_include_directories(${target} PRIVATE $<TARGET_PROPERTY:${lib},INTERFACE_INCLUDE_DIRECTORIES>)
@@ -589,7 +593,11 @@ add_subdirectory(../external/basis_universal basisu-encoder)
 set(DFDUTILS_DOCS OFF)
 set(DFDUTILS_INSTALL OFF)
 set(DFDUTILS_TESTAPPS OFF)
-set(DFDUTILS_EMBED ON)
+if(CMAKE_GENERATOR STREQUAL "Xcode" AND NOT BUILD_SHARED_LIBS)
+    set(DFDUTILS_EMBED OFF)
+else()
+    set(DFDUTILS_EMBED ON)
+endif()
 add_subdirectory(../external/dfdutils dfdutils)
 
 ###################################################
