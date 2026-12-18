@@ -15,6 +15,9 @@ name: Check Determinism of Encoder Results Across Plaforms and Compilers
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 # macOS runners: clang 17, clang 18 available on $(brew --prefix llvm@18)/bin/clang  & gcc-{13,14,15}
 # Linux runners: clang 16, 17, 18 & gcc-{12,13,14}
 # Windows runners: 
@@ -75,13 +78,14 @@ jobs:
       STANDARD_OPTIONS: '-D KTX_WERROR=OFF -D LIBKTX_VERSION_READ_ONLY=OFF -D KTX_FEATURE_TOOLS=ON -D KTX_FEATURE_TOOLS_CTS=ON -D KTX_TOOLS_CTS_PRIMARY_PLATFORM=ON -D KTX_FEATURE_TESTS=ON'
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         # Fetch all history to make sure tags are
         # included (used for version creation)
         fetch-depth: 0
         # For the CTS submodule.
         submodules: true
+        persist-credentials: false
 
     - name: Set macOS astcenc ISA override for x86_64
       if: matrix.os == 'macos-15-intel'

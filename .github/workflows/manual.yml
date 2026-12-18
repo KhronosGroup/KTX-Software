@@ -5,23 +5,42 @@ name: Manually Run All Workflows
 on:
   workflow_dispatch:
 
+# A called workflow's jobs get at most the scopes its caller job grants,
+# so the callers of the jobs that write to releases or the NuGet cache
+# grant those same scopes.
+permissions:
+  contents: read
+
 jobs:
   android:
     uses: ./.github/workflows/android.yml
+    permissions:
+      contents: write
   fuzz:
     uses: ./.github/workflows/fuzz.yml
   libktx-only:
     uses: ./.github/workflows/check-libktx-only.yml
   linux:
     uses: ./.github/workflows/linux.yml
+    permissions:
+      contents: write
+      packages: write
   macos:
     uses: ./.github/workflows/macos.yml
+    permissions:
+      contents: write
+      packages: write
   mingw:
     uses: ./.github/workflows/mingw.yml
   web:
     uses: ./.github/workflows/web.yml
+    permissions:
+      contents: write
   windows:
     uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: write
+      packages: write
 
   all:
     needs: [android, fuzz, libktx-only, linux, macos, mingw, web, windows]
