@@ -2427,7 +2427,10 @@ ktxTexture2_IterateLevelFaces(ktxTexture2* This, PFNKTXITERCB iterCb,
 {
     if (This->supercompressionScheme != KTX_SS_NONE)
         return KTX_INVALID_OPERATION;
-    if (ktxTexture2_IsTranscodable(This))
+    // Why not ktxTexture2_IsTranscodable? Because ktxTexture2_IsTranscodable
+    // could return true but texture still has a valid vkFormat (assuming it is
+    // supported by the Vulkan implementation, of course).
+    if (ktxTexture2_NeedsTranscoding(This))
         return KTX_INVALID_OPERATION;
     return ktxTexture_iterateLevelFaces(ktxTexture(This), iterCb, userdata);
 }
