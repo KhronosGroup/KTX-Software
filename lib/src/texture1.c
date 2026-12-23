@@ -430,8 +430,12 @@ ktxTexture1_constructFromStream(ktxTexture1* This, ktxStream* pStream,
 
     // Read header.
     result = pStream->read(pStream, &header, KTX_HEADER_SIZE);
-    if (result != KTX_SUCCESS)
+    if (result != KTX_SUCCESS) {
+        // The texture does not own the stream yet, so destruct it here as
+        // the later failures do through the texture's destructor.
+        pStream->destruct(pStream);
         return result;
+    }
 
     return ktxTexture1_constructFromStreamAndHeader(This, pStream,
                                                     &header, createFlags);

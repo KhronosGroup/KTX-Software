@@ -19,6 +19,7 @@
 #include <vector>
 #include <iostream>
 #include <fstream>
+#include <sstream>
 #include "ktx.h"
 #include "gtest/gtest.h"
 #include "platform_utils.h"
@@ -211,7 +212,7 @@ class StreambufStreamTest : public StreambufStream<T> {
         self->_destructed = true;
     }
 
-    bool _destructed;
+    bool _destructed = false;
 };
 
 // --- Tests ---
@@ -292,6 +293,43 @@ TEST_F(ktxStreamTest, CanCreateAutoKtxFromCppStream)
     EXPECT_EQ(err, KTX_SUCCESS) << "Failed to create auto-detected KTX from C++ stream: " << ktxErrorString(err);
     ASSERT_NE(texture, nullptr) << "Newly-created auto-detected KTX is null";
     EXPECT_TRUE(ktxStream.destructed()) << "ktxStream should have been destructed (LOAD_IMAGE_DATA_BIT set)";
+}
+
+// A stream with only the 12-byte file identifier, shorter than the header of
+// either KTX 1 or KTX 2. Creating a texture from it must fail, and the stream
+// must be destructed as on every other failure, or the stream a
+// ktxTexture?_CreateFrom* function constructs itself leaks.
+static std::unique_ptr<std::streambuf> identifierOnly(std::streambuf& file)
+{
+    std::string identifier(12, '\0');
+    EXPECT_EQ(file.sgetn(identifier.data(), 12), 12);
+    return std::make_unique<std::stringbuf>(identifier, std::ios::in);
+}
+
+TEST_F(ktxStreamTest, DestructsKtx1StreamShorterThanHeader)
+{
+    StreambufStreamTest ktx1Stream{identifierOnly(*_ktx1Streambuf), std::ios::in};
+    KtxTexture<ktxTexture1> texture1;
+
+    KTX_error_code err = ktxTexture1_CreateFromStream(ktx1Stream.stream(),
+                                                      KTX_TEXTURE_CREATE_NO_FLAGS,
+                                                      texture1.pHandle());
+    EXPECT_EQ(err, KTX_FILE_UNEXPECTED_EOF) << ktxErrorString(err);
+    EXPECT_EQ(texture1.handle(), nullptr);
+    EXPECT_TRUE(ktx1Stream.destructed()) << "ktxStream should have been destructed";
+}
+
+TEST_F(ktxStreamTest, DestructsKtx2StreamShorterThanHeader)
+{
+    StreambufStreamTest ktx2Stream{identifierOnly(*_ktx2Streambuf), std::ios::in};
+    KtxTexture<ktxTexture2> texture2;
+
+    KTX_error_code err = ktxTexture2_CreateFromStream(ktx2Stream.stream(),
+                                                      KTX_TEXTURE_CREATE_NO_FLAGS,
+                                                      texture2.pHandle());
+    EXPECT_EQ(err, KTX_FILE_UNEXPECTED_EOF) << ktxErrorString(err);
+    EXPECT_EQ(texture2.handle(), nullptr);
+    EXPECT_TRUE(ktx2Stream.destructed()) << "ktxStream should have been destructed";
 }
 
 // As the source is the streambuf from a reading a disk file, these tests of std::cin are

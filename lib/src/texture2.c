@@ -21,6 +21,7 @@
 #endif
 
 #include <assert.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -1217,8 +1218,12 @@ ktxTexture2_constructFromStream(ktxTexture2* This, ktxStream* pStream,
 
     // Read header.
     result = pStream->read(pStream, &header, KTX2_HEADER_SIZE);
-    if (result != KTX_SUCCESS)
+    if (result != KTX_SUCCESS) {
+        // The texture does not own the stream yet, so destruct it here as
+        // the later failures do through the texture's destructor.
+        pStream->destruct(pStream);
         return result;
+    }
 
 #if IS_BIG_ENDIAN
     // byte swap the header

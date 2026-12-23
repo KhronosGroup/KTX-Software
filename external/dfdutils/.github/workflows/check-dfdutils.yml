@@ -70,7 +70,7 @@ jobs:
 #        fetch-depth: 0
 
     - name: Install Doxygen
-      uses: ssciwr/doxygen-install@v1
+      uses: ssciwr/doxygen-install@v2
 
     - name: Configure dfdutils
       run: cmake -B ${{ env.BUILD_DIR }} -G "${{ matrix.generator }}"
