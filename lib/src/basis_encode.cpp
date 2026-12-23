@@ -1120,21 +1120,28 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
 
     assert(bfh.m_total_images == num_images);
 
+    // Some variables are declared here to use `goto cleanup;` (i.e., avoid crossing an initialization)
     uint8_t* bgd = nullptr;
     size_t bgd_size;
     uint32_t image_data_size = 0;
     ktxTexture2_private& priv = *This->_private;
     uint32_t base_offset = bfh.m_slice_desc_file_ofs;
-    const basis_slice_desc* slice
-            = reinterpret_cast<const basis_slice_desc*>(&bf[base_offset]);
+    auto slice = reinterpret_cast<const basis_slice_desc*>(&bf[base_offset]);
     std::vector<uint32_t> level_file_offsets(This->numLevels);
+    uint8_t* new_data = 0;
+    ktxFormatSize* formatSize = nullptr;
+    uint64_t level_offset = 0;
 
     if (cparams.m_uastc) {
       if (cparams.m_hdr && cparams.m_hdr_mode == hdr_modes::cUASTC_HDR_6X6_INTERMEDIATE) {
             uint32_t image_desc_size = sizeof(ktxUASTCHDR6x6IntermediateImageDesc);
             bgd_size = image_desc_size * num_images;
             // Don't use new uint8_t[bgd_size] as this will cause alloc-dealloc-mismatch when This texture is freed
-            bgd = (uint8_t*)malloc(bgd_size);
+            bgd = (ktx_uint8_t*)malloc(bgd_size);
+            if (!bgd) {
+              result = KTX_OUT_OF_MEMORY;
+              goto cleanup;
+            }
 
             ktxUASTCHDR6x6IntermediateImageDesc* kimages = reinterpret_cast<ktxUASTCHDR6x6IntermediateImageDesc*>(bgd);
 
@@ -1194,6 +1201,10 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
                  + bfh.m_tables_file_size;
         // Don't use new[] as this will cause alloc-dealloc-mismatch when This texture is freed
         bgd = (ktx_uint8_t*)malloc(bgd_size);
+        if (!bgd) {
+          result = KTX_OUT_OF_MEMORY;
+          goto cleanup;
+        }
         ktxBasisLzGlobalHeader& bgdh = *reinterpret_cast<ktxBasisLzGlobalHeader*>(bgd);
         bgdh.endpointCount = (uint16_t)bfh.m_total_endpoints;
         bgdh.endpointsByteLength = bfh.m_endpoint_cb_file_size;
@@ -1304,10 +1315,7 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
     // Update This texture and copy compressed image data to it.
     //
 
-    // Declare here so can use goto cleanup.
-    uint8_t* new_data = 0;
-    ktxFormatSize& formatSize = This->_protected->_formatSize;
-    uint64_t level_offset = 0;
+    formatSize = &(This->_protected->_formatSize);
 
     // Since we've left m_check_for_alpha set and m_force_alpha unset in
     // the compressor parameters, the basis encoder will have removed an input
@@ -1332,7 +1340,7 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
         if (result != KTX_SUCCESS) goto cleanup;
 
         // Reflect this in the formatSize
-        result = ktxFormatSize_initFromDfd(&formatSize, This->pDfd);
+        result = ktxFormatSize_initFromDfd(formatSize, This->pDfd);
         if (result != KTX_SUCCESS) goto cleanup;
         // and the requiredLevelAlignment.
         priv._requiredLevelAlignment = 4 * 4;
@@ -1341,7 +1349,7 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
         if (result != KTX_SUCCESS) goto cleanup;
 
         // Reflect this in the formatSize
-        result = ktxFormatSize_initFromDfd(&formatSize, This->pDfd);
+        result = ktxFormatSize_initFromDfd(formatSize, This->pDfd);
         if (result != KTX_SUCCESS) goto cleanup;
         // and the requiredLevelAlignment.
         priv._requiredLevelAlignment = 4 * 4;
@@ -1352,7 +1360,7 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
         This->supercompressionScheme = KTX_SS_UASTC_HDR_6x6_INTERMEDIATE;
 
         // Reflect this in the formatSize
-        result = ktxFormatSize_initFromDfd(&formatSize, This->pDfd);
+        result = ktxFormatSize_initFromDfd(formatSize, This->pDfd);
         if (result != KTX_SUCCESS) goto cleanup;
         // and the requiredLevelAlignment.
         priv._requiredLevelAlignment = 1;
@@ -1362,7 +1370,7 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
 
         This->supercompressionScheme = KTX_SS_BASIS_LZ;
         // Reflect this in the formatSize
-        result = ktxFormatSize_initFromDfd(&formatSize, This->pDfd);
+        result = ktxFormatSize_initFromDfd(formatSize, This->pDfd);
         if (result != KTX_SUCCESS) goto cleanup;
         // and the requiredLevelAlignment.
         priv._requiredLevelAlignment = 1;
@@ -1394,7 +1402,7 @@ ktxTexture2_CompressBasisEx(ktxTexture2* This, ktxBasisParams* params)
 
 cleanup:
     if (bgd) {
-        delete bgd;
+        free(bgd);  // this was allocated with malloc not new!
         priv._supercompressionGlobalData = 0;
         priv._sgdByteLength = 0;
     }
