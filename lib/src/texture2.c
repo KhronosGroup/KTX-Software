@@ -2676,7 +2676,7 @@ ktxTexture2_IterateLoadLevelFaces(ktxTexture2* This, PFNKTXITERCB iterCb,
                                           levelSize);
             levelSize = sizeInOut;
             if (result != KTX_SUCCESS)
-                return result;
+                goto cleanup;
         }
 
         if (levelIndex[level].uncompressedByteLength != levelSize) {

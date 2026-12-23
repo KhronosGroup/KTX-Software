@@ -1158,6 +1158,11 @@ ktxTexture1_WriteKTX2ToMemory(ktxTexture1* This,
 KTX_API KTX_error_code KTX_APIENTRY
 ktxTexture1_WriteKTX2ToStream(ktxTexture1* This, ktxStream *dststr);
 
+/* Uploads a KTX v1 texture to OpenGL {,ES}. */
+KTX_API KTX_error_code KTX_APIENTRY
+ktxTexture1_GLUpload(ktxTexture1* This, GLuint* pTexture, GLenum* pTarget,
+                     GLenum* pGlerror);
+
 /*
  * Create a new ktxTexture2.
  */
@@ -1893,6 +1898,11 @@ typedef ktx_uint32_t ktx_transcode_flags;
 KTX_API KTX_error_code KTX_APIENTRY
 ktxTexture2_TranscodeBasis(ktxTexture2* This, ktx_transcode_fmt_e fmt,
                            ktx_transcode_flags transcodeFlags);
+
+/* Uploads a KTX v2 texture to OpenGL {,ES}. */
+KTX_API KTX_error_code KTX_APIENTRY
+ktxTexture2_GLUpload(ktxTexture2* This, GLuint* pTexture, GLenum* pTarget,
+                     GLenum* pGlerror);
 
 /*
  * Returns a string corresponding to a KTX error code.

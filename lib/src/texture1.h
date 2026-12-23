@@ -26,9 +26,7 @@
 extern "C" {
 #endif
 
-#define CLASS ktxTexture1
-#include "texture_funcs.inl"
-#undef CLASS
+void ktxTexture1_destruct(ktxTexture1* This);
 
 KTX_error_code
 ktxTexture1_constructFromStreamAndHeader(ktxTexture1* This, ktxStream* pStream,
