@@ -56,6 +56,9 @@ on:
   workflow_dispatch:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   check-libktx-only:
     strategy:
@@ -94,11 +97,12 @@ jobs:
       WERROR: ON
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         # Fetch all history to make sure tags are
         # included (used for version creation)
         fetch-depth: 0
+        persist-credentials: false
 
     - name: Fetch test image from LFS and check it out
       run: git lfs fetch ${{ env.KTX2_TEST_FILE }} && git lfs checkout ${{ env.KTX2_TEST_FILE }}
@@ -133,7 +137,7 @@ jobs:
 
     - name: Upload artifact libktx
       if: matrix.static == 'OFF'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: libktx-${{ env.KTX_VERSION }}-${{ runner.os }}-${{ env.ARCH }}
         path: ${{env.BUILD_DIR_TL}}/Release/*ktx*

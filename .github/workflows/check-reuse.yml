@@ -21,16 +21,20 @@ on:
   # Allow manual trigger
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check-reuse:
     runs-on: ubuntu-latest
     env:
       GIT_LFS_SKIP_SMUDGE: 1
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
       with:
         fetch-depth: 0
+        persist-credentials: false
 
     - name: REUSE Compliance Check
-      uses: fsfe/reuse-action@v5
+      uses: fsfe/reuse-action@v5.0.0
 
