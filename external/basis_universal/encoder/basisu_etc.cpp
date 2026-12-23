@@ -1010,19 +1010,7 @@ namespace basisu
 
 		m_limit = m_pParams->m_use_color4 ? 15 : 31;
 
-        // When a cluster's pixel colours are summed into a float32 vec3F, past
-        // 2^32 the spacing between float32 values exceeds 510, so adding a pixel
-        // of 255 no longer changes the sum. For a large bright ETC1S endpoint
-        // cluster (more than about 16.8M pixels of 255; ETC1S shares one codebook
-        // across all mip levels, so this happens on 8K textures with large clipped-white
-        // areas) the average comes out far too dark. Example: PHerc1166Cr01 IR1050 FE2's
-        // white cluster averages 148.97 instead of 254.95. The cluster then gets an
-        // endpoint that can't represent white and the encoded texture shows flat grey
-        // blocks in some mip levels.
-        //
-        // Summing in double fixes it. With that, at the default --clevel 1, that
-        // cluster gets base 255 / table 0 and every mip level encodes cleanly.
-//		vec3F avg_color(0.0f);
+		//vec3F avg_color(0.0f);
 		// Accumulate in double: a float32 sum stops growing past 2^32, so the average
 		// of a large bright cluster (> ~16.8M pixels of 255) comes out far too dark.
 		double sum_r = 0, sum_g = 0, sum_b = 0;
@@ -1030,10 +1018,10 @@ namespace basisu
 		m_luma.resize(n);
 		m_sorted_luma_indices.resize(n);
 		m_sorted_luma.resize(n);
-		
+
 		int min_r = 255, min_g = 255, min_b = 255;
 		int max_r = 0, max_g = 0, max_b = 0;
-		
+
 		for (uint32_t i = 0; i < n; i++)
 		{
 			const color_rgba& c = m_pParams->m_pSrc_pixels[i];
@@ -1049,7 +1037,7 @@ namespace basisu
 //			const vec3F fc(c.r, c.g, c.b);
 //
 //			avg_color += fc;
-    	    sum_r += c.r;
+			sum_r += c.r;
 			sum_g += c.g;
 			sum_b += c.b;
 
@@ -1098,7 +1086,7 @@ namespace basisu
 
 		// Simple Bloom filter lookup with k=2
 		if ( ((m_solutions_tried[h0 >> 3] & (1 << (h0 & 7))) != 0) &&
-		     ((m_solutions_tried[h1 >> 3] & (1 << (h1 & 7))) != 0) )
+			((m_solutions_tried[h1 >> 3] & (1 << (h1 & 7))) != 0) )
 			return false;
 
 		m_solutions_tried[h0 >> 3] |= (1 << (h0 & 7));
