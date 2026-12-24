@@ -552,7 +552,7 @@ ktxTexture1_WriteKTX2ToStream(ktxTexture1* This, ktxStream* dststr)
     ktx_uint32_t initialLevelPadLen;
     ktxLevelIndexEntry* levelIndex = NULL;
     ktx_uint32_t levelIndexSize;
-    ktx_uint32_t offset;
+    ktx_uint64_t offset;
     ktx_uint32_t requiredLevelAlignment;
 
     if (!dststr) {
@@ -591,7 +591,7 @@ ktxTexture1_WriteKTX2ToStream(ktxTexture1* This, ktxStream* dststr)
         goto cleanup;
     }
 
-    header.dataFormatDescriptor.byteOffset = offset;
+    header.dataFormatDescriptor.byteOffset = (ktx_uint32_t)offset;
     header.dataFormatDescriptor.byteLength = *dfd;
     offset += header.dataFormatDescriptor.byteLength;
 
@@ -654,7 +654,7 @@ ktxTexture1_WriteKTX2ToStream(ktxTexture1* This, ktxStream* dststr)
 
     ktxHashList_Sort(&This->kvDataHead); // KTX2 requires sorted metadata.
     ktxHashList_Serialize(&This->kvDataHead, &kvdLen, &pKvd);
-    header.keyValueData.byteOffset = kvdLen != 0 ? offset : 0;
+    header.keyValueData.byteOffset = kvdLen != 0 ? (ktx_uint32_t)offset : 0;
     header.keyValueData.byteLength = kvdLen;
     offset += kvdLen;
 

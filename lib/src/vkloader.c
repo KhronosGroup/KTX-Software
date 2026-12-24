@@ -556,7 +556,7 @@ optimalTilingPadCallback(int miplevel, int face,
         else
             imageIterations = 1;
         rowPitch = paddedRowPitch = width * ud->elementSize;
-        paddedRowPitch = _KTX_PAD_UNPACK_ALIGN(paddedRowPitch);
+        paddedRowPitch = (ktx_uint32_t)_KTX_PAD_UNPACK_ALIGN(paddedRowPitch);
         for (image = 0; image < imageIterations; image++) {
             for (row = 0; row < height; row++) {
                 memcpy(ud->dest + ud->offset, pixels, rowPitch);

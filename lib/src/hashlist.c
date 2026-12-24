@@ -428,7 +428,7 @@ ktxHashList_Serialize(ktxHashList* pHead,
             /* sizeof(sd) is to make space to write keyAndValueByteSize */
             keyValueLen = kv->keyLen + kv->valueLen + sizeof(ktx_uint32_t);
             /* Add valuePadding */
-            keyValueLen = _KTX_PAD4(keyValueLen);
+            keyValueLen = (unsigned int)_KTX_PAD4(keyValueLen);
             bytesOfKeyValueData += keyValueLen;
         }
 
