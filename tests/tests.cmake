@@ -64,6 +64,7 @@ enable_testing()
 
 set(is_stdformat_unsupported "$<AND:$<CXX_COMPILER_ID:GNU>,$<VERSION_LESS:$<CXX_COMPILER_VERSION>,13.0.0>>")
 
+add_subdirectory(regressiontests)
 add_subdirectory(streamtests)
 add_subdirectory(threadtests)
 add_subdirectory(transcodetests)
