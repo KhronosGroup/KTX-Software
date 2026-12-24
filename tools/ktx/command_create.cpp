@@ -12,6 +12,7 @@
 #include "format_descriptor.h"
 #include "formats.h"
 #include "utility.h"
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <regex>
@@ -881,6 +882,9 @@ Create a KTX2 file from various input files.
 
     The number of input-files specified must match the expected number of input
     images based on the used options.
+
+    If any base-level texture dimension exceeds 16384 texels, a warning is
+    printed because some GPUs may not support the resulting texture.
 
 @section ktx\_create\_options OPTIONS
   @subsection ktx\_create\_options\_general General Options
@@ -2057,6 +2061,12 @@ void CommandCreate::executeCreate() {
 
     // Save output file
     outputFile.writeKTX2(texture, *this);
+
+    constexpr uint32_t commonDimensionLimit = 16384;
+    const auto maxDimension = std::max({texture->baseWidth, texture->baseHeight, texture->baseDepth});
+    if (maxDimension > commonDimensionLimit)
+        warning("Texture dimension {} exceeds {} texels; some GPUs may not support this texture.",
+                maxDimension, commonDimensionLimit);
 }
 
 // -------------------------------------------------------------------------------------------------
