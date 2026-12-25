@@ -43,7 +43,7 @@ argvector::argvector(const string& sArgs)
     // in the character class or it will be taken literally not as
     // end of string.
     // Use raw literal to avoid excess backslashes.
-    regex re(R"--(^([^$\\ \t]+)(\\?)(?:[ \t]+|$))--");
+    regex re(R"--(^([^$\\ \t=]+)(\\?)(?:[ \t=]+|$))--");
     size_t pos;
 
     pos = sArgs.find_first_not_of(sep);

@@ -9,6 +9,7 @@
 #pragma once
 
 #include <ktx.h>
+#include <KHR/khr_df.h>
 #include <vulkan/vulkan.hpp>
 
 #include "VulkanContext.h"
@@ -37,9 +38,10 @@ class TextureTranscoder {
     }
 
     void transcode(ktxTexture2* kTexture,
-                   ktx_transcode_fmt_e otf = KTX_TTF_NOSELECTION) {
+                   ktx_transcode_fmt_e otf = KTX_TTF_NOSELECTION,
+                   vk::ComponentMapping* pSwizzle = nullptr) {
         KTX_error_code ktxresult;
-        ktx_transcode_fmt_e tf;
+        ktx_transcode_fmt_e tf = KTX_TTF_NOSELECTION;;
         if (otf != KTX_TTF_NOSELECTION) {
             tf = otf;
         } else {
@@ -58,9 +60,40 @@ class TextureTranscoder {
                 tf = KTX_TTF_ASTC_HDR_6x6_RGBA;
             } else if (colorModel == KHR_DF_MODEL_UASTC_HDR_4x4
                     || colorModel == KHR_DF_MODEL_UASTC_HDR_6x6) {
-                    tf = defaultHDRTf;
+                tf = defaultHDRTf;
             } else {
-                    tf = defaultLDRTf;
+                tf = defaultLDRTf;
+            }
+
+            bool separateRG = false;
+            if (colorModel == KHR_DF_MODEL_UASTC) {
+                uint32_t channelId = KHR_DFDSVAL(kTexture->pDfd + 1, 0, CHANNELID);
+                if (channelId == KHR_DF_CHANNEL_UASTC_LDR_4x4_RRRG) {
+                    separateRG = true;
+                }
+            } else if (colorModel == KHR_DF_MODEL_ETC1S) {
+                uint32_t* BDB = kTexture->pDfd + 1;
+                uint32_t sampleCount = KHR_DFDSAMPLECOUNT(BDB);
+                if (sampleCount == 2) {
+                    uint32_t channelId1 = KHR_DFDSVAL(BDB, 0, CHANNELID);
+                    uint32_t channelId2 = KHR_DFDSVAL(BDB, 1, CHANNELID);
+                    if (channelId1 == KHR_DF_CHANNEL_ETC1S_RRR
+                        && channelId2 == KHR_DF_CHANNEL_ETC1S_GGG) {
+                        separateRG = true;
+                    }
+                 }
+            }
+            if (separateRG) {
+                //if (vkctx.gpuFeatures.textureCompressionBC) {
+                //    tf = KTX_TTF_BC5_RG;
+                //} else {
+                    // Use the previously selected transcode target. A swizzle
+                    // is needed as G is in the alpha channel.
+                    pSwizzle->r = vk::ComponentSwizzle::eR;
+                    pSwizzle->g = vk::ComponentSwizzle::eA;
+                    pSwizzle->b = vk::ComponentSwizzle::eZero;
+                    pSwizzle->a = vk::ComponentSwizzle::eOne;
+                //}
             }
         }
 
