@@ -50,15 +50,6 @@ PY_USE_VENV=${PY_USE_VENV:-OFF}
 SANITIZE=${SANITIZE:-}
 WERROR=${WERROR:-OFF}
 
-if [[ "$ARCH" = "aarch64" && "$FEATURE_LOADTESTS" =~ "Vulkan" ]]; then
-  if [[ "$FEATURE_LOADTESTS" = "Vulkan" ]]; then
-    FEATURE_LOADTESTS=OFF
-  else
-    FEATURE_LOADTESTS=OpenGL
-  fi
-  echo "$0: Forcing FEATURE_LOADTESTS to \"$FEATURE_LOADTESTS\" as no Vulkan SDK yet for Linux/arm64."
-fi
-
 if [ ! "$CMAKE_GEN" = "Ninja Multi-Config" ]; then
   # Single configuration generator.
   if [[ "$CONFIGURATION" =~ "," ]]; then
@@ -99,6 +90,9 @@ if [[ "$FEATURE_LOADTESTS" != "OFF" && -n "$VCPKG_ROOT" ]]; then
 fi
 if [ -n "$CMAKE_BUILD_TYPE" ]; then
   cmake_args+=("-D" "CMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE")
+fi
+if [ -n "$INSTALL_LIBDIR" ]; then
+  cmake_args+=("-D" "CMAKE_INSTALL_LIBDIR=$INSTALL_LIBDIR")
 fi
 
 mkdir -p $BUILD_DIR

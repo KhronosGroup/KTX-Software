@@ -1010,15 +1010,18 @@ namespace basisu
 
 		m_limit = m_pParams->m_use_color4 ? 15 : 31;
 
-		vec3F avg_color(0.0f);
+		//vec3F avg_color(0.0f);
+		// Accumulate in double: a float32 sum stops growing past 2^32, so the average
+		// of a large bright cluster (> ~16.8M pixels of 255) comes out far too dark.
+		double sum_r = 0, sum_g = 0, sum_b = 0;
 
 		m_luma.resize(n);
 		m_sorted_luma_indices.resize(n);
 		m_sorted_luma.resize(n);
-		
+
 		int min_r = 255, min_g = 255, min_b = 255;
 		int max_r = 0, max_g = 0, max_b = 0;
-		
+
 		for (uint32_t i = 0; i < n; i++)
 		{
 			const color_rgba& c = m_pParams->m_pSrc_pixels[i];
@@ -1031,14 +1034,18 @@ namespace basisu
 			max_g = basisu::maximum<int>(max_g, c.g);
 			max_b = basisu::maximum<int>(max_b, c.b);
 
-			const vec3F fc(c.r, c.g, c.b);
-
-			avg_color += fc;
+//			const vec3F fc(c.r, c.g, c.b);
+//
+//			avg_color += fc;
+			sum_r += c.r;
+			sum_g += c.g;
+			sum_b += c.b;
 
 			m_luma[i] = static_cast<uint16_t>(c.r + c.g + c.b);
 			m_sorted_luma_indices[i] = i;
 		}
-		avg_color /= static_cast<float>(n);
+//		avg_color /= static_cast<float>(n);
+		const vec3F avg_color((float)(sum_r / n), (float)(sum_g / n), (float)(sum_b / n));
 		m_avg_color = avg_color;
 		m_max_comp_spread = basisu::maximum(basisu::maximum(max_r - min_r, max_g - min_g), max_b - min_b);
 
@@ -1079,7 +1086,7 @@ namespace basisu
 
 		// Simple Bloom filter lookup with k=2
 		if ( ((m_solutions_tried[h0 >> 3] & (1 << (h0 & 7))) != 0) &&
-		     ((m_solutions_tried[h1 >> 3] & (1 << (h1 & 7))) != 0) )
+			((m_solutions_tried[h1 >> 3] & (1 << (h1 & 7))) != 0) )
 			return false;
 
 		m_solutions_tried[h0 >> 3] |= (1 << (h0 & 7));

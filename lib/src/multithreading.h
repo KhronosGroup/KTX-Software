@@ -7,11 +7,11 @@
 #define MULTITHREADING_H
 
 #if !defined(_WIN32) || defined(WIN32_HAS_PTHREADS)
-    #include <pthread.h>
+#include <pthread.h>
 #else
-    // Provide pthreads support on windows
-    #define WIN32_LEAN_AND_MEAN
-    #include <Windows.h>
+// Provide pthreads support on windows
+#define WIN32_LEAN_AND_MEAN
+#include <Windows.h>
 
 typedef HANDLE pthread_t;
 typedef int pthread_attr_t;

@@ -7,17 +7,17 @@
 
 #if defined(_WIN32) && !defined(WIN32_HAS_PTHREADS)
 int
-pthread_create(pthread_t* thread, const pthread_attr_t* attribs, void* (*threadfunc)(void*),
-               void* thread_arg) {
+pthread_create(pthread_t* thread, const pthread_attr_t* attribs,
+               void* (*threadfunc)(void*), void* thread_arg) {
     (void)attribs;
-    #ifdef __clang__
-        #pragma clang diagnostic push
-        #pragma clang diagnostic ignored "-Wcast-function-type-mismatch"
-    #endif
+#ifdef __clang__
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wcast-function-type-mismatch"
+#endif
     LPTHREAD_START_ROUTINE func = (LPTHREAD_START_ROUTINE)(threadfunc);
-    #ifdef __clang__
-        #pragma clang diagnostic pop
-    #endif
+#ifdef __clang__
+    #pragma clang diagnostic pop
+#endif
     *thread = CreateThread(nullptr, 0, func, thread_arg, 0, nullptr);
     return 0;
 }
