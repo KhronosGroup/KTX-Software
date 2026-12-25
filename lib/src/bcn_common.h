@@ -11,7 +11,7 @@
  * @file
  * @~English
  *
- * @brief Utilities (structs, functions, macros, etc.) common to both; BCn
+ * @brief Utilities (structs, functions, macros, etc.) common to both BCn
  * encoder and decoder.
  *
  * @author Walid Chtioui, independent contributor (walid.chtioui.main@gmail.com)

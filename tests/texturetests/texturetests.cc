@@ -4140,11 +4140,6 @@ TEST_F(ktxTexture2AstcDecodeTestBase, Decode_astc_8x8_unorm_array_7) {
     runTest(u8"astc_8x8_unorm_array_7.ktx2");
 }
 
-<<<<<<< HEAD
-//------------------------------------------------------------
-// Template for base fixture for BCn encode and decode tests.
-//------------------------------------------------------------
-=======
 ////////////////////////////////////////////
 // ktxPrintKTX2Info tests
 ///////////////////////////////////////////
@@ -4442,9 +4437,6 @@ TEST_F(ktxPrintKTX1InfoTest, CubeMapEndsInTheImages) {
     expectShortInTheImages(cubeMap);
 }
 
-}  // namespace
->>>>>>> main
-
 /// RAII'fied fs::path wrapper that deletes the file in destructor only if it
 /// exists.
 class FileRAII {
@@ -4465,6 +4457,10 @@ class FileRAII {
   private:
     fs::path _fp;
 };
+
+//------------------------------------------------------------
+// Template for base fixture for BCn encode and decode tests.
+//------------------------------------------------------------
 
 template <typename component_type, ktx_uint32_t numComponents, GLenum internalformat>
 class ktxTexture2BCnEncodeDecodeTestBase
