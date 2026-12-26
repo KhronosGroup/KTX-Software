@@ -4,6 +4,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(bc7enc_rdo)
 
+# set -fPIC otherwise when linking this static library against a shared libktx.o
+# the linker will error out on Linux x86-64
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 add_library(rgbcx
     ${CMAKE_CURRENT_LIST_DIR}/rgbcx.cpp     # BC1, BC3, BC4 and BC5 encoders/decoders
 )
