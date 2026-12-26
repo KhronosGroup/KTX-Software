@@ -9,11 +9,16 @@ project(bc7enc_rdo)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 add_library(rgbcx
+    ${CMAKE_CURRENT_LIST_DIR}/common.hpp
     ${CMAKE_CURRENT_LIST_DIR}/rgbcx.cpp     # BC1, BC3, BC4 and BC5 encoders/decoders
 )
 
 add_library(ert
+    ${CMAKE_CURRENT_LIST_DIR}/common.hpp
     ${CMAKE_CURRENT_LIST_DIR}/ert.cpp       # RDO post processing step and some utils
+    # uncomment these for RDO debugging
+    ${KTX_ROOT_DIR}/external/lodepng/lodepng.h
+    ${KTX_ROOT_DIR}/external/lodepng/lodepng.cpp
 )
 
 target_compile_features(rgbcx PUBLIC cxx_std_17)
@@ -24,7 +29,7 @@ target_compile_features(ert PUBLIC cxx_std_17)
 if (NOT MSVC)
   target_compile_options(rgbcx PRIVATE
     -fno-strict-aliasing
-    # Without this, GCC 15.2.0 outputs "error: writing 1 byte into a region of size 0" This is a known GCC false positive.
+    # Without this, GCC 15.2.0 outputs "error: writing 1 byte into a region of size 0" => a known GCC false positive.
     # See GCC bug report here: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=106757
     $<$<CXX_COMPILER_ID:GNU>:-Wno-stringop-overflow>
   )

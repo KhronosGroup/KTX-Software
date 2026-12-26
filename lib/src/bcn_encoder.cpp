@@ -32,10 +32,10 @@
 #if KTX_FEATURE_WRITE
 
 #include "bcn_common.h"
-#include "rgbcx.h"
+#include "rgbcx.hpp"
 
 #include <atomic>
-#include "ert.h"                             /* for RDO */
+#include "ert.hpp"                           /* for RDO */
 #include "transcoder/basisu_transcoder.h"    /* for BC7 encoder */
 #include "transcoder/basisu_astc_hdr_core.h" /* for BC6H encoder */
 #include "vkformat_enum.h"                   /* for VkFormat enum */
@@ -50,17 +50,6 @@
 #include <atomic>
 #include <chrono>
 #include <iostream>
-#endif
-
-/*
- * set to write utrasmooth blocks mask to PNG. You need to add:
- *   ${KTX_ROOT_DIR}/external/lodepng/lodepng.h
- *   ${KTX_ROOT_DIR}/external/lodepng/lodepng.cpp
- * to libktx's CMakeLists' LIBKTX_MAIN_SRC.
- */
-#define DEBUG_RDO_ULTRASMOOTH 0
-#if DEBUG_RDO_ULTRASMOOTH
-#include "lodepng/lodepng.h"
 #endif
 
 #define DECLARE_PRIVATE_EX(n, t2) ktxTexture2_private& n = *(t2->_private)
@@ -323,10 +312,10 @@ unpack_block_bc1(const void* pBlock, ert::color_rgba* pPixels, uint32_t, void*) 
     const bool use_3color_mode_for_black = false;  // hardcoded
     // rgbcx's BC1 decoder decodes into an rgbcx::color32 struct not into a ert::color_rgba struct
     // (which, even though is similar results in UB if passed directly).
-    rgbcx::color32 p_src_pixels[4 * 4];
+    ert::color_rgba p_src_pixels[4 * 4];
     bool used_3color =
         rgbcx::unpack_bc1(pBlock, p_src_pixels, true, rgbcx::bc1_approx_mode::cBC1Ideal);
-    memcpy(pPixels, p_src_pixels, sizeof(rgbcx::color32) * 4 * 4);
+    memcpy(pPixels, p_src_pixels, sizeof(ert::color_rgba) * 4 * 4);
     // This check is copied from the original code at: rdo_bc_encoder.h
     if (used_3color) {
         if (!allow_3color_mode) return false;
@@ -437,21 +426,21 @@ compression_workload_runner(int thread_count, int thread_id, void* payload) {
             // If input is RGBA 16, then we need to extract the RGB block (drop alpha)
             // before passing the block pixels to the bc6hu encoder which expects RGB 16
             if (nchannels == 4) {
-                extract_block(rgbah, workload->data_in.hdr, xBlock * 4, yBlock * 4, width, height,
-                              4);
+                extract_block<uint16_t, 4>(rgbah, workload->data_in.hdr, xBlock * 4, yBlock * 4,
+                                           width, height, 4);
                 extract_rgb_from_rgba_block(rgbh, rgbah);
             } else {
-                extract_block(rgbh, workload->data_in.hdr, xBlock * 4, yBlock * 4, width, height,
-                              nchannels /* 3 */);
+                extract_block<uint16_t, 4>(rgbh, workload->data_in.hdr, xBlock * 4, yBlock * 4,
+                                           width, height, nchannels /* 3 */);
             }
         } else if (workload->params.bcn == KTX_BCN_COMPRESSION_BC1) {
             // BC1 is an edge case because encoder expects 4 while input is 3
-            extract_block(rgb, workload->data_in.ldr, xBlock * 4, yBlock * 4, width, height,
-                          nchannels);
+            extract_block<uint8_t, 4>(rgb, workload->data_in.ldr, xBlock * 4, yBlock * 4, width,
+                                      height, nchannels);
             rgb_to_rgba_block(rgbx, rgb);
         } else {
-            extract_block(rgba, workload->data_in.ldr, xBlock * 4, yBlock * 4, width, height,
-                          nchannels);
+            extract_block<uint8_t, 4>(rgba, workload->data_in.ldr, xBlock * 4, yBlock * 4, width,
+                                      height, nchannels);
         }
 
         switch (workload->params.bcn) {
@@ -503,9 +492,11 @@ compression_workload_runner(int thread_count, int thread_id, void* payload) {
 
         case KTX_BCN_COMPRESSION_BC7:
             // BC7: 4 x 4 x 4 = 64 bytes -> 16 bytes
-            // This is probably not needed because libktx is compiled with strict aliasing while
-            // basisu is compiled with '-fno-strict-aliasing'. basist::color_rgba is a trivial type
-            // after all
+            // TODO: when Basis Universal v2.5.0 is integrated into KTX-Software, use the
+            // higher-quality BC7
+            //       encoder declared in encoder/basisu_bc7e_scalar.h
+            // memcpy is certainly optimized away by the compiler (we
+            // do it to avoid UB/type aliasing issues).
             memcpy(rgba_bc7, rgba, sizeof(rgba_bc7));
             basist::bc7f::fast_pack_bc7_auto_rgba(
                 pDstLevelImage + (yBlock * num_blocks_x + xBlock) * BC7_BLOCK_SIZE, rgba_bc7,
@@ -716,215 +707,9 @@ rdo_bc7_workload_runner(int thread_count, int thread_id, void* payload) {
     }
 }
 
-#if DEBUG_RDO_ULTRASMOOTH
-bool
-save_png(const char* pFilename, const std::vector<ert::color_rgba>& img, uint32_t width,
-         uint32_t height) {
-    std::vector<unsigned char> pixels;
-    pixels.resize(width * height * 3);
-    unsigned char* pDst = &pixels[0];
-    for (uint32_t y = 0; y < height; y++)
-        for (uint32_t x = 0; x < width; x++, pDst += 3) {
-            pDst[0] = img[x + y * width].r;
-            pDst[1] = img[x + y * width].g;
-            pDst[2] = img[x + y * width].b;
-        }
-    return lodepng::encode(pFilename, pixels, width, height, LCT_RGB) == 0;
-}
-#endif
-
 //************************************************************************
 //*             RDO ultrasmooth blocks handling functions                *
 //************************************************************************
-
-// Adapted from bc7enc_rdo's compute_block_mse_scales function with
-// minor changes:
-//  - use ert::color_rgba instead of color_quad_u8
-//  - remove image_u8 dependency and use std::vector<ert::color_rgba> instead
-//  - integrate mse adjustment based on smooth_block_max_mse_scale and lambda
-//    within the internal vs. doing this externally (as in bc7enc_rdo's case)
-//
-// TODO: this is obviously very unoptimized (e.g., return std::vector<bool>
-// instead of std::float which at the very least should result in 4x less space).
-// Also, internally some std::vectors are recreated a lot. It is definitely not
-// trivial to optimize this.
-//
-// TODO: this should be moved to ert.cpp but we still rely on extract_block
-// which is why this is currently implemented here.
-static std::vector<float>
-compute_block_rgb_mse_scales(const uint8_t* unpacked_img, uint32_t width, uint32_t height,
-                             uint32_t nchannels, float smooth_block_max_mse_scale, float lambda) {
-    const uint32_t num_blocks_x = (width + 3) / 4;
-    const uint32_t num_blocks_y = (height + 3) / 4;
-    const float ULTRASMOOTH_BLOCK_STD_DEV_THRESHOLD = 2.9f;
-    const float DARK_THRESHOLD = 13.0f;
-    const float BRIGHT_THRESHOLD = 222.0f;
-    const float ULTRAMOOTH_BLOCK_MSE_SCALE = 120.0f;
-    const uint32_t ULTRASMOOTH_REGION_TOO_SMALL_THRESHOLD = 64;
-    const int rgb_pitch = 4 * 3;
-    uint8_t rgb[4 * rgb_pitch]; /* only for BC1 */
-
-    assert(nchannels == 3 || nchannels == 4);
-
-#if DEBUG_PRINT_STATS
-    auto start = std::chrono::high_resolution_clock::now();
-#endif
-
-    std::vector<ert::color_rgba> ultrasmooth_blocks_vis(num_blocks_x * num_blocks_y);
-
-    for (uint32_t by = 0; by < num_blocks_y; by++) {
-        for (uint32_t bx = 0; bx < num_blocks_x; bx++) {
-            ert::color_rgba block_pixels[16];
-
-            if (nchannels == 3) {
-                // in this case (BC1 RGB), unpacked_img does not contain alpha
-                // but to keep everything simple, all proceeding operations
-                // expect an RGBA block (not an RGB block) hence why we extract
-                // to intermediate rgb block and not directly to  block_pixels
-                extract_block(rgb, unpacked_img, bx * 4, by * 4, width, height, nchannels);
-                for (int i = 0; i < 4 * 4; ++i) {
-                    block_pixels[i].r = rgb[i * 3];
-                    block_pixels[i].g = rgb[i * 3 + 1];
-                    block_pixels[i].b = rgb[i * 3 + 2];
-                    block_pixels[i].a = 255u;
-                }
-            } else /* nchannels == 4 */ {
-                extract_block(&block_pixels[0].r, unpacked_img, bx * 4, by * 4, width, height,
-                              nchannels);
-            }
-
-            ert::tracked_stat y_stats;
-            for (uint32_t y = 0; y < 4; y++)
-                for (uint32_t x = 0; x < 4; x++) {
-                    int l = block_pixels[x + y * 4].get_luma(false);
-                    y_stats.update(l);
-                }
-
-            float max_std_dev = ert::compute_block_max_std_dev(block_pixels, 4, 4, 3);
-
-            float yl = max_std_dev / ULTRASMOOTH_BLOCK_STD_DEV_THRESHOLD;
-
-            yl = ert::clamp(yl, 0.0f, 1.0f);
-            yl *= yl;
-
-            float y_avg = y_stats.get_mean();
-            if ((y_avg < DARK_THRESHOLD) || (y_avg >= BRIGHT_THRESHOLD)) yl = 1.0f;
-            int k = std::min<int>((int)(yl * 255.0f + .5f), 255);
-
-            ultrasmooth_blocks_vis[bx + by * num_blocks_x] = ert::color_rgba(k, 255);
-        }
-    }
-
-    // Propagate blocks that are certainly non-ultra-smooth (i.e., 255) to their
-    // surrounding 3 x 3 blocks regions.
-    for (int pass = 0; pass < 1; pass++) {
-        std::vector<ert::color_rgba> next_vis(ultrasmooth_blocks_vis);
-        for (int y = 0; y < (int)num_blocks_y; y++) {
-            for (int x = 0; x < (int)num_blocks_x; x++) {
-                int m = 0;
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++) {
-                        auto c_idx =
-                            ert::get_clamped_index(x + dx, y + dy, num_blocks_x, num_blocks_y);
-                        if (ultrasmooth_blocks_vis[c_idx].r == 255) m = std::max<int>(m, 255);
-                    }
-                next_vis[x + y * num_blocks_x].set((uint8_t)m, 255);
-            }  // x blocks
-        }  // y blocks
-        ultrasmooth_blocks_vis.swap(next_vis);
-    }
-
-#if DEBUG_RDO_ULTRASMOOTH
-    save_png("ultrasmooth_block_mask_sharp_pre_propagation.png", ultrasmooth_blocks_vis,
-             num_blocks_x, num_blocks_y);
-#endif
-
-    // Smooth out/further propagate blocks that are certainly
-    // non-ultra smooth (i.e., 255) to their surrounding.
-    // The difference here is that we are doing propagation 32 times based on
-    // whether the number of surrounding (delta = +-1)
-    // certainly-non-ultra-smooth blocks is >= 5 (half of 9 == 3 x 3) blocks
-    for (uint32_t pass = 0; pass < 32; pass++) {
-        std::vector<ert::color_rgba> next_vis(ultrasmooth_blocks_vis);
-        for (int y = 0; y < (int)num_blocks_y; y++) {
-            for (int x = 0; x < (int)num_blocks_x; x++) {
-                // auto c_idx = get_clamped_index(x, y, num_blocks_x, num_blocks_y);
-                if (ultrasmooth_blocks_vis[x + y * num_blocks_x].r < 255) {
-                    int m = 0;
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++) {
-                            auto c_idx =
-                                ert::get_clamped_index(x + dx, y + dy, num_blocks_x, num_blocks_y);
-                            if (ultrasmooth_blocks_vis[c_idx].r == 255) m++;
-                        }
-
-                    if (m >= 5) next_vis[x + y * num_blocks_x].set(255);
-                }
-            }
-        }
-        ultrasmooth_blocks_vis.swap(next_vis);
-    }
-
-    std::vector<ert::color_rgba> orig_ultrasmooth_blocks_vis(ultrasmooth_blocks_vis);
-
-#if DEBUG_RDO_ULTRASMOOTH
-    save_png("ultrasmooth_block_mask_pre_filter.png", orig_ultrasmooth_blocks_vis, num_blocks_x,
-             num_blocks_y);
-#endif
-
-    // filter (still have not understood this in detail)
-    for (uint32_t by = 0; by < num_blocks_y; by++) {
-        for (uint32_t bx = 0; bx < num_blocks_x; bx++) {
-            const bool is_ultrasmooth = ultrasmooth_blocks_vis[bx + by * num_blocks_x].r == 0;
-            if (!is_ultrasmooth) continue;
-
-            std::vector<ert::pixel_coord> filled_pixels;
-            filled_pixels.reserve(256);
-
-            uint32_t total_set_pixels = flood_fill(
-                ultrasmooth_blocks_vis, bx, by, num_blocks_x, num_blocks_y,
-                ert::color_rgba(255, 255, 255, 255), ert::color_rgba(0, 0, 0, 255), &filled_pixels);
-
-            if (total_set_pixels < ULTRASMOOTH_REGION_TOO_SMALL_THRESHOLD) {
-                for (uint32_t i = 0; i < filled_pixels.size(); i++)
-                    orig_ultrasmooth_blocks_vis[filled_pixels[i].m_x +
-                                                filled_pixels[i].m_y * num_blocks_x] =
-                        ert::color_rgba(255, 255, 255, 255);
-            }
-
-        }  // bx
-    }  // by
-
-#if DEBUG_RDO_ULTRASMOOTH
-    save_png("ultrasmooth_block_mask_post_filter.png", orig_ultrasmooth_blocks_vis, num_blocks_x,
-             num_blocks_y);
-#endif
-
-    std::vector<float> block_mse_scales(num_blocks_x * num_blocks_y, -1.0f);
-
-    [[maybe_unused]] uint32_t total_ultrasmooth_blocks = 0;
-    for (uint32_t by = 0; by < num_blocks_y; by++) {
-        for (uint32_t bx = 0; bx < num_blocks_x; bx++) {
-            const bool is_ultrasmooth = orig_ultrasmooth_blocks_vis[bx + by * num_blocks_x].r == 0;
-            float& s = block_mse_scales[bx + by * num_blocks_x];
-            if (is_ultrasmooth) {
-                s = ULTRAMOOTH_BLOCK_MSE_SCALE;
-                s = std::max(smooth_block_max_mse_scale, s * std::min(lambda, 3.0f));
-                ++total_ultrasmooth_blocks;
-            }
-        }
-    }
-#if DEBUG_PRINT_STATS
-    auto finish = std::chrono::high_resolution_clock::now();
-    const auto total_ultrasmooth_time =
-        std::chrono::duration_cast<std::chrono::milliseconds>(finish - start).count();
-    std::cout << "total nbr ultra smooth blocks (%): "
-              << (100.0f * total_ultrasmooth_blocks) / (num_blocks_x * num_blocks_y) << '\n';
-    std::cout << "total ultra smooth blocks MSE scales generation time (s): "
-              << total_ultrasmooth_time / 1000.0f << '\n';
-#endif
-    return block_mse_scales;
-}
 
 #if DEBUG_PRINT_STATS
 [[maybe_unused]] static inline void
@@ -1073,7 +858,7 @@ clean_hdr_image(uint16_t* src_rgb16, uint32_t width, uint32_t height, uint32_t s
  *
  * @return      KTX_SUCCESS on success, other KTX_* enum values on error.
  */
-static KTX_error_code
+static ktx_error_code_e
 postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8_t* packed_img,
                     size_t packed_img_size, rdo_params params, ktx_bcn_compression bcn,
                     uint32_t width, uint32_t height, uint32_t threads) {
@@ -1112,15 +897,15 @@ postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8
         }
 
         if (params.ultra_smooth_block_mse_handling)
-            block_rgb_mse_scales =
-                compute_block_rgb_mse_scales(unpacked_img, width, height, BC1_NCHANNELS,
-                                             ert_p.m_smooth_block_max_mse_scale, ert_p.m_lambda);
+            block_rgb_mse_scales = ert::compute_block_rgb_mse_scales<4>(
+                unpacked_img, width, height, BC1_NCHANNELS, ert_p.m_smooth_block_max_mse_scale,
+                ert_p.m_lambda, &extract_block<uint8_t, 4>);
 
         std::vector<ert::color_rgba> block_pixels(nBlocksTotal * 4 * 4);
         for (uint32_t y = 0; y < height; y += 4) {
             for (uint32_t x = 0; x < width; x += 4) {
                 // Extract block (non-multiple-of-4 texture dimensions are handled).
-                extract_block(rgba, unpacked_img, x, y, width, height, BC1_NCHANNELS);
+                extract_block<uint8_t, 4>(rgba, unpacked_img, x, y, width, height, BC1_NCHANNELS);
                 // Now flatten the extracted block into block_pixels and add alpha because BC1 input
                 // is RGB (without the A). Unpacked BC1 blocks on the other hand are RGBX
                 const uint8_t* p_src = rgba;
@@ -1184,16 +969,16 @@ postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8
         }
 
         if (params.ultra_smooth_block_mse_handling)
-            block_rgb_mse_scales = compute_block_rgb_mse_scales(
+            block_rgb_mse_scales = ert::compute_block_rgb_mse_scales<4>(
                 unpacked_img, width, height, BC3_NCHANNELS /* == BC2_NCHANNELS */,
-                ert_p.m_smooth_block_max_mse_scale, ert_p.m_lambda);
+                ert_p.m_smooth_block_max_mse_scale, ert_p.m_lambda, &extract_block<uint8_t, 4>);
 
         std::vector<ert::color_rgba> block_pixels_rgbx(nBlocksTotal * 4 * 4);
         std::vector<ert::color_rgba> block_pixels_axxx(block_pixels_rgbx.size());
         for (uint32_t y = 0; y < height; y += 4) {
             for (uint32_t x = 0; x < width; x += 4) {
                 // Extract block (non-multiple-of-4 texture dimensions are handled).
-                extract_block(rgba, unpacked_img, x, y, width, height, BC3_NCHANNELS);
+                extract_block<uint8_t, 4>(rgba, unpacked_img, x, y, width, height, BC3_NCHANNELS);
                 // Now flatten the extracted block into block_pixels
                 const uint8_t* pSrc = rgba;
                 ert::color_rgba* pDstRGB = block_pixels_rgbx.data() + x * 4 + y * 4 * nBlocksX;
@@ -1277,7 +1062,7 @@ postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8
         for (uint32_t y = 0; y < height; y += 4) {
             for (uint32_t x = 0; x < width; x += 4) {
                 // Extract block (non-multiple-of-4 texture dimensions are handled).
-                extract_block(r, unpacked_img, x, y, width, height, BC4_NCHANNELS);
+                extract_block<uint8_t, 4>(r, unpacked_img, x, y, width, height, BC4_NCHANNELS);
                 // Now flatten the extracted block into block_pixels
                 ert::color_rgba* pDst = block_pixels_rxxx.data() + x * 4 + y * 4 * nBlocksX;
                 const uint8_t* pSrc = r;
@@ -1334,7 +1119,7 @@ postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8
         for (uint32_t y = 0; y < height; y += 4) {
             for (uint32_t x = 0; x < width; x += 4) {
                 // Extract block (non-multiple-of-4 texture dimensions are handled).
-                extract_block(rgba, unpacked_img, x, y, width, height, BC5_NCHANNELS);
+                extract_block<uint8_t, 4>(rgba, unpacked_img, x, y, width, height, BC5_NCHANNELS);
                 // Now flatten the extracted block into block_pixels
                 const uint8_t* pSrc = rgba;
                 ert::color_rgba* pDstR = block_pixels_rxxx.data() + x * 4 + y * 4 * nBlocksX;
@@ -1403,9 +1188,9 @@ postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8
         }
 
         if (params.ultra_smooth_block_mse_handling)
-            block_rgb_mse_scales =
-                compute_block_rgb_mse_scales(unpacked_img, width, height, BC7_NCHANNELS,
-                                             ert_p.m_smooth_block_max_mse_scale, ert_p.m_lambda);
+            block_rgb_mse_scales = ert::compute_block_rgb_mse_scales<4>(
+                unpacked_img, width, height, BC7_NCHANNELS, ert_p.m_smooth_block_max_mse_scale,
+                ert_p.m_lambda, &extract_block<uint8_t, 4>);
 
         // Source image data need to be laid out as blocks (i.e., 1st row of 1st
         // block, then 2nd row of 1st block, etc. - Not: 1st row of 1st block
@@ -1415,7 +1200,7 @@ postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8
         for (uint32_t y = 0; y < height; y += 4) {
             for (uint32_t x = 0; x < width; x += 4) {
                 // Extract block (non-multiple-of-4 texture dimensions are handled).
-                extract_block(rgba, unpacked_img, x, y, width, height, BC7_NCHANNELS);
+                extract_block<uint8_t, 4>(rgba, unpacked_img, x, y, width, height, BC7_NCHANNELS);
                 // Now flatten the extracted block into block_pixels
                 ert::color_rgba* p_dst = block_pixels_rgba.data() + x * 4 + y * 4 * nBlocksX;
                 for (uint32_t py{0}; py < 4; ++py) {
@@ -1524,7 +1309,7 @@ postprocess_rdo_bcn(const uint8_t* unpacked_img, size_t unpacked_img_size, uint8
  * @exception KTX_UNSUPPORTED_FEATURE
  *                      Unsupported supercompression scheme.
  */
-extern "C" KTX_error_code
+extern "C" ktx_error_code_e
 ktxTexture2_CompressBCnEx(ktxTexture2* This, ktxBCnParams* params) {
     assert(This->classId == ktxTexture2_c && "Only support ktx2 BCn.");
 
@@ -1920,7 +1705,7 @@ ktxTexture2_CompressBCnEx(ktxTexture2* This, ktxBCnParams* params) {
 
 #else  // !KTX_FEATURE_WRITE
 
-extern "C" KTX_error_code
+extern "C" ktx_error_code_e
 ktxTexture2_CompressBCnEx(ktxTexture2*, ktxBCnParams*) {
     return KTX_INVALID_OPERATION;
 }

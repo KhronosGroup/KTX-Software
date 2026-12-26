@@ -55,15 +55,11 @@
 //
 #pragma once
 
-#ifdef _MSC_VER
-#pragma warning (disable:4201) //nameless struct/union
-#endif
-
 #include <stdlib.h>
 #include <stdint.h>
-#include <algorithm>
 #include <assert.h>
 #include <limits.h>
+#include "common.hpp"
 
 // By default, the table used to accelerate cluster fit on 4 color blocks uses a 969x128 entry table. 
 // To reduce the executable size, set RGBCX_USE_SMALLER_TABLES to 1, which selects the smaller 969x32 entry table. 
@@ -100,47 +96,6 @@ namespace rgbcx
 	template <typename S> inline S minimum(S a, S b) { return (a < b) ? a : b; }
 	template <typename S> inline S minimum(S a, S b, S c) { return minimum(minimum(a, b), c); }
 	template <typename S> inline S minimum(S a, S b, S c, S d) { return minimum(minimum(minimum(a, b), c), d); }
-		
-  // TODO: this shares a lot of similarities with ert.h's color_rgba, maybe use this and remove that?
-	struct color32
-	{
-		union
-		{
-			struct
-			{
-				uint8_t r;
-				uint8_t g;
-				uint8_t b;
-				uint8_t a;
-			};
-
-			uint8_t c[4];
-
-			uint32_t m;
-		};
-
-		color32() { }
-
-		color32(uint32_t vr, uint32_t vg, uint32_t vb, uint32_t va) { set(vr, vg, vb, va); }
-		color32(eNoClamp unused, uint32_t vr, uint32_t vg, uint32_t vb, uint32_t va) { (void)unused; set_noclamp_rgba(vr, vg, vb, va); }
-
-		void set(uint32_t vr, uint32_t vg, uint32_t vb, uint32_t va) { c[0] = static_cast<uint8_t>(vr); c[1] = static_cast<uint8_t>(vg); c[2] = static_cast<uint8_t>(vb); c[3] = static_cast<uint8_t>(va); }
-
-		void set_noclamp_rgb(uint32_t vr, uint32_t vg, uint32_t vb) { c[0] = static_cast<uint8_t>(vr); c[1] = static_cast<uint8_t>(vg); c[2] = static_cast<uint8_t>(vb); }
-		void set_noclamp_rgba(uint32_t vr, uint32_t vg, uint32_t vb, uint32_t va) { set(vr, vg, vb, va); }
-
-		void set_clamped(int vr, int vg, int vb, int va) { c[0] = clamp255(vr); c[1] = clamp255(vg);	c[2] = clamp255(vb); c[3] = clamp255(va); }
-
-		uint8_t operator[] (uint32_t idx) const { assert(idx < 4); return c[idx]; }
-		uint8_t& operator[] (uint32_t idx) { assert(idx < 4); return c[idx]; }
-
-		bool operator== (const color32& rhs) const { return m == rhs.m; }
-
-		void set_rgb(const color32& other) { c[0] = static_cast<uint8_t>(other.c[0]); c[1] = static_cast<uint8_t>(other.c[1]); c[2] = static_cast<uint8_t>(other.c[2]); }
-
-		static color32 comp_min(const color32& a, const color32& b) { return color32(eNoClamp::cNoClamp, std::min(a[0], b[0]), std::min(a[1], b[1]), std::min(a[2], b[2]), std::min(a[3], b[3])); }
-		static color32 comp_max(const color32& a, const color32& b) { return color32(eNoClamp::cNoClamp, std::max(a[0], b[0]), std::max(a[1], b[1]), std::max(a[2], b[2]), std::max(a[3], b[3])); }
-	};
 
 	// init() MUST be called once before using the BC1 encoder.
 	// This function may be called multiple times to change the BC1 approximation mode. 
@@ -272,7 +227,7 @@ namespace rgbcx
 
 	// Decompression functions. 
 
-	bool unpack_bc1_block_colors(const void* pBlock_bits, color32* c, bc1_approx_mode mode = bc1_approx_mode::cBC1Ideal);
+	bool unpack_bc1_block_colors(const void* pBlock_bits, ert::color_rgba* c, bc1_approx_mode mode = bc1_approx_mode::cBC1Ideal);
 	
 	// Returns true if the block uses 3 color punchthrough alpha mode.
 	bool unpack_bc1(const void* pBlock_bits, void* pPixels, bool set_alpha = true, bc1_approx_mode mode = bc1_approx_mode::cBC1Ideal);
@@ -329,9 +284,9 @@ namespace rgbcx
 			return false;
 		}
 
-		static inline uint16_t pack_color(const color32& color, bool scaled, uint32_t bias = 127U)
+		static inline uint16_t pack_color(const ert::color_rgba& color, bool scaled, uint32_t bias = 127U)
 		{
-			uint32_t r = color.r, g = color.g, b = color.b;
+			uint32_t r = color.r(), g = color.g(), b = color.b();
 			if (scaled)
 			{
 				r = (r * 31U + bias) / 255U;

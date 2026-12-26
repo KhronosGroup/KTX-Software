@@ -110,10 +110,10 @@ get_bc7_compression_quality(ktx_pack_bcn_quality_levels bcn_quality) {
 }
 
 //
-// Extracts/Copies a [4 x 4 x nchannels] unpacked/uncompressed block of data
-// from provided pSrc to provided pDst. For each row of the source block,
-// performs a memcpy to the destination block while accounting for potential
-// non-multiple-of-block-size destination dimensions.
+// Extracts/Copies a [kBlockSize x kBlockSize x nchannels] unpacked/uncompressed
+// block of data from provided pSrc to provided pDst. For each row of the source
+// block, performs a memcpy to the destination block while accounting for
+// potential non-multiple-of-block-size destination dimensions.
 //
 // Source and destination SHOULD have the same stride (i.e., nchannels).
 //
@@ -123,7 +123,7 @@ get_bc7_compression_quality(ktx_pack_bcn_quality_levels bcn_quality) {
 //   - '.': denotes input texture/image's texels/pixels
 //   - '=': denotes texels/pixels that are copied from source texture/image
 //   - 'x': denotes texels/pixels that are filled by clamp-to-edge method
-//        (i.e., for each raw, repeat the last pixel).
+//        (i.e., for each row, repeat the last pixel).
 //
 // Source texture and block: (width x height x nchannels)
 //
@@ -151,29 +151,36 @@ get_bc7_compression_quality(ktx_pack_bcn_quality_levels bcn_quality) {
 //    | = = x x | <-- row: block_size - 1
 //    +---------+
 //
-template <typename T>
+template <typename T, uint32_t kBlockSize>
 inline void
 extract_block(T* dst, const T* src, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
               uint32_t nchannels /* stride */) {
-    constexpr uint32_t kBlockSize = 4;
-    const uint32_t src_pitch = width * nchannels;           // nbr bytes per raw of src
-    const uint32_t dst_pitch = kBlockSize * nchannels;      // nbr bytes per raw of dst
+    // very obvious constraints
+    assert(x < width);
+    assert(y < height);
+    assert(width > 0);
+    assert(height > 0);
+    assert(nchannels > 0);
+
+    const size_t src_pitch = width * nchannels;             // nbr bytes per row of src
+    const size_t dst_pitch = kBlockSize * nchannels;        // nbr bytes per row of dst
     const uint32_t cols = std::min(kBlockSize, width - x);  // nbr columns to copy from src
 
     // nbr remaining columns that were not copied from src and should be
     // clamp-to-edge-x generated for dst
     const uint32_t remaining_cols = kBlockSize - cols;
 
-    // nbr remaining raws that were not copied from src and should be
+    // nbr remaining rows that were not copied from src and should be
     // clamp-to-edge-y generated for src
-    const uint32_t remaining_raws = (uint32_t)std::max<int>(0, (int)(y + kBlockSize) - (int)height);
+    const uint32_t nrows = std::min(kBlockSize, height - y);
+    const uint32_t remaining_rows = kBlockSize - nrows;
 
     const T* pSrc = src + y * src_pitch + x * nchannels;
     T* pDst = dst;
 
-    for (uint32_t py = 0; py < kBlockSize && y + py < height; ++py) {
+    for (uint32_t py = 0; py < nrows; ++py) {
         memcpy(pDst, pSrc, cols * nchannels * sizeof(T));
-        // Add padding for this raw (it needed) - CLAMP_TO_EDGE_X
+        // Add padding for this row (it needed) - CLAMP_TO_EDGE_X
         for (uint32_t i = 0; i < remaining_cols; ++i) {
             memcpy(pDst + (cols + i) * nchannels, pSrc + (cols - 1) * nchannels,
                    nchannels * sizeof(T));
@@ -183,17 +190,17 @@ extract_block(T* dst, const T* src, uint32_t x, uint32_t y, uint32_t width, uint
     }
 
     // Add padding raws (if needed) CLAMP_TO_EDGE_Y
-    const T* pDstLastRaw = dst + (kBlockSize - remaining_raws - 1) * dst_pitch;
-    for (uint32_t py = 0; py < remaining_raws; ++py) {
+    const T* pDstLastRaw = dst + (kBlockSize - remaining_rows - 1) * dst_pitch;
+    for (uint32_t py = 0; py < remaining_rows; ++py) {
         memcpy(pDst, pDstLastRaw, dst_pitch * sizeof(T));
         pDst += dst_pitch;
     }
 }
 
 //
-// Inserts/Copies a [4 x 4 x nchannels] unpacked/uncompressed block from
-// provided pSrc to provided pDst. For each row of the source block, performs a
-// memcpy to the destination block while accounting for potential
+// Inserts/Copies a [kBlockSize x kBlockSize x nchannels] unpacked/uncompressed
+// block from provided pSrc to provided pDst. For each row of the source block,
+// performs a memcpy to the destination block while accounting for potential
 // non-multiple-of-block-size destination dimensions.
 //
 // Source and destination SHOULD have the same stride (i.e., nchannels).
@@ -233,13 +240,12 @@ extract_block(T* dst, const T* src, uint32_t x, uint32_t y, uint32_t width, uint
 //                            | x x | x x |
 //                            +-----+-----+
 //
-template <typename T>
+template <typename T, uint32_t kBlockSize>
 inline uint32_t
 insert_block(T* dst, const T* src, uint32_t x, uint32_t y, uint32_t width, uint32_t height,
              uint32_t nchannels /* stride */) {
-    constexpr uint32_t kBlockSize = 4;
-    const uint32_t src_pitch = kBlockSize * nchannels;  // nbr bytes per raw of src
-    const uint32_t dst_pitch = width * nchannels;       // nbr bytes per raw of dst
+    const size_t src_pitch = kBlockSize * nchannels;  // nbr bytes per raw of src
+    const size_t dst_pitch = width * nchannels;       // nbr bytes per raw of dst
     uint32_t nbr_written_bytes = 0;
     const int cols = std::min(kBlockSize, width - x);  // nbr columns to copy from src
     const uint32_t nbr_bytes_to_write = cols * nchannels * sizeof(T);

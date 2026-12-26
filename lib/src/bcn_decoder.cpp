@@ -20,7 +20,7 @@
 #include "bcn_common.h"
 
 #include "encoder/basisu_gpu_texture.h" /* for BC6HU/BC6HS decoders */
-#include "rgbcx.h"
+#include "rgbcx.hpp"
 #include "transcoder/basisu_transcoder_internal.h"
 #include "vkformat_enum.h" /* for VkFormat enum */
 #include "ktxint.h"
@@ -119,11 +119,11 @@ unpack_block_bc3(const void* pBlock, void* pPixels, rgbcx::bc1_approx_mode bc1_a
  * @exception KTX_UNSUPPORTED_FEATURE
  *                    Unsupported supercompression scheme.
  */
-extern "C" KTX_error_code
+extern "C" ktx_error_code_e
 ktxTexture2_DecodeBCn(ktxTexture2* This) {
     uint32_t* BDB = This->pDfd + 1;
     uint32_t channelId = KHR_DFDSVAL(BDB, 0, CHANNELID);
-    KTX_error_code result;
+    ktx_error_code_e result;
 
     if (This->supercompressionScheme == KTX_SS_BASIS_LZ ||
         This->supercompressionScheme == KTX_SS_UASTC_HDR_6x6_INTERMEDIATE)
@@ -286,7 +286,7 @@ ktxTexture2_DecodeBCn(ktxTexture2* This) {
  * @exception KTX_INVALID_OPERATION
  *                              @p bcn is set to KTX_BCN_COMPRESSION_NONE.
  */
-extern "C" KTX_error_code
+extern "C" ktx_error_code_e
 ktxUnpackBCn(const ktx_uint8_t* src_blocks, void* dst, ktx_size_t dstByteLength, ktx_uint32_t width,
              ktx_uint32_t height, ktx_bcn_compression_e bcn) {
     // Create intermediate storage to store decoded blocks. Not all blocks
@@ -388,15 +388,15 @@ ktxUnpackBCn(const ktx_uint8_t* src_blocks, void* dst, ktx_size_t dstByteLength,
 
             // copy the decoded block into the actual texture image
             if (is_hdr) {
-                nbr_written_bytes =
-                    insert_block(static_cast<uint16_t*>(dst), rgbh, x, y, width, height, nchannels);
+                nbr_written_bytes = insert_block<uint16_t, 4>(static_cast<uint16_t*>(dst), rgbh, x,
+                                                              y, width, height, nchannels);
             } else if (bcn == KTX_BCN_COMPRESSION_BC1) {
                 extract_rgb_from_rgba_block(rgb, rgba);
-                nbr_written_bytes =
-                    insert_block(static_cast<uint8_t*>(dst), rgb, x, y, width, height, nchannels);
+                nbr_written_bytes = insert_block<uint8_t, 4>(static_cast<uint8_t*>(dst), rgb, x, y,
+                                                             width, height, nchannels);
             } else {
-                nbr_written_bytes =
-                    insert_block(static_cast<uint8_t*>(dst), rgba, x, y, width, height, nchannels);
+                nbr_written_bytes = insert_block<uint8_t, 4>(static_cast<uint8_t*>(dst), rgba, x, y,
+                                                             width, height, nchannels);
             }
             nbr_written_bytes_total += nbr_written_bytes;
         }  // x blocks
