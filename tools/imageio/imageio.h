@@ -14,7 +14,7 @@
 //! The API for these classes is inspired by that of OpenImageIO. We don't use
 //! OIIO because
 //! - the total size, with all its dependencies, is 128 Mb. There is no easy
-//!   way, i.e. via cmake comnfiguration, to omit plugins that are of no
+//!   way, i.e. via CMake configuration, to omit plugins that are of no
 //!   interest.
 //! - it takes between 40m and 1hr on the CI services to build it and all
 //!   its dependencies

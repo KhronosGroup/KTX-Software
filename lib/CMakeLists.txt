@@ -584,6 +584,10 @@ if(APPLE_MAC_OS_UNIVERSAL)
 endif()
 set(BASISU_STATIC TRUE)
 set(BASISU_ZSTD TRUE)
+# Disable unaligned loads/stores because they cause non-false-positive issues reported by UBSan
+# TODO: basisu automatically sets these to 1 on x86_64 and I am almost certain that these have some major performance
+#       implications (do some perf testing before merging!).
+add_compile_definitions(MINIZ_USE_UNALIGNED_LOADS_AND_STORES=0 BASISD_USE_UNALIGNED_WORD_READS=0)
 add_subdirectory(../external/basis_universal basisu-encoder)
 
 set(DFDUTILS_DOCS OFF)

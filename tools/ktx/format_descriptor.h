@@ -36,7 +36,7 @@ namespace ktx {
     for (uint32_t i = 0; i < KHR_DFDSAMPLECOUNT(bdfd); ++i) {
         auto& sample = samples.emplace_back();
         sample.bitOffset = KHR_DFDSVAL(bdfd, i, BITOFFSET);
-        sample.bitLength = KHR_DFDSVAL(bdfd, i, BITLENGTH);
+        sample.bitLengthMinusOne = KHR_DFDSVAL(bdfd, i, BITLENGTH);
         sample.channelId = KHR_DFDSVAL(bdfd, i, CHANNELID);
         const auto dataType = KHR_DFDSVAL(bdfd, i, QUALIFIERS);
         sample.qualifierFloat = (dataType & KHR_DF_SAMPLE_DATATYPE_FLOAT) != 0;

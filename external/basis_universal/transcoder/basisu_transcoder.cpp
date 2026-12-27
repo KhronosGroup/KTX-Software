@@ -47,7 +47,7 @@
 	#endif
 #endif
 
-// Using unaligned loads and stores causes errors when using UBSan. Jam it off.
+// Using unaligned loads and stores causes errors when using UBSan. Jam it off. __has_feature is a Clang-only feature!
 #if defined(__has_feature)
 #if __has_feature(undefined_behavior_sanitizer)
 #undef BASISD_USE_UNALIGNED_WORD_READS
