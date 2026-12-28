@@ -54,6 +54,10 @@ swizzle_to_rgba(uint8_t* rgbadst, uint8_t* rgbasrc, uint32_t src_len,
 
 namespace {
 
+// Alias long unique_ptr types
+typedef std::unique_ptr<ktxStream, decltype(ktxMemStream_destruct)*> ktxStream_unique_ptr;
+typedef std::unique_ptr<uint32_t, decltype(std::free)*> dfd_unique_ptr;
+
 ///////////////////////////////////////////////////////////
 // Test fixtures
 ///////////////////////////////////////////////////////////
@@ -143,29 +147,31 @@ TEST_F(CheckHeader1Test, DisallowsInvalidEndianness) {
 //////////////////////////////
 
 TEST(MemStreamTest, Read) {
-    std::unique_ptr<ktxStream, decltype(ktxMemStream_destruct)*> stream_raii{nullptr, ktxMemStream_destruct};
     ktxStream stream;
+    // make sure this RAII UP is declared AFTER the ktxStream variable because
+    // C++ destroys objects in reverse order of declaration and
+    // ktxMemStream_destruct needs to access the stack-pointer of stream to free
+    // its stuff (i.e., RAII UP must NOT outlive the object it manages)
+    ktxStream_unique_ptr stream_raii{&stream, ktxMemStream_destruct};
     const ktx_uint8_t* data = (ktx_uint8_t*)"28 bytes of rubbish to read.";
     const size_t size = 28;
     char readBuf[size];
 
     ktxMemStream_construct_ro(&stream, data, size);
-    stream_raii.reset(&stream);
 
     stream.read(&stream, readBuf, size);
     EXPECT_EQ(memcmp(data, readBuf, size), 0);
 }
 
 TEST(MemStreamTest, Write) {
-    std::unique_ptr<ktxStream, decltype(ktxMemStream_destruct)*> stream_raii{nullptr, ktxMemStream_destruct};
     ktxStream stream;
+    ktxStream_unique_ptr stream_raii{&stream, ktxMemStream_destruct};
     const ktx_uint8_t* data = (ktx_uint8_t*)"29 bytes of rubbish to write.";
     const size_t count = 29;
     size_t returnedCount;
     ktx_uint8_t* returnedData;
 
     ktxMemStream_construct(&stream, KTX_TRUE);
-    stream_raii.reset(&stream);
 
     stream.write(&stream, data, 1, count);
 
@@ -177,7 +183,7 @@ TEST(MemStreamTest, Write) {
 
 TEST(MemStreamTest, WriteExpand) {
     ktxStream stream;
-    std::unique_ptr<ktxStream, decltype(ktxMemStream_destruct)*> stream_raii{nullptr, ktxMemStream_destruct};
+    ktxStream_unique_ptr stream_raii{&stream, ktxMemStream_destruct};
     const ktx_uint8_t* data = (ktx_uint8_t*)"29 bytes of rubbish to write.";
     const ktx_uint8_t* data2 = (ktx_uint8_t*)" 26 more bytes of rubbish.";
     const size_t count = 29;
@@ -186,7 +192,6 @@ TEST(MemStreamTest, WriteExpand) {
     ktx_uint8_t* returnedData;
 
     ktxMemStream_construct(&stream, KTX_TRUE);
-    stream_raii.reset(&stream);
     stream.write(&stream, data, 1, count);
     stream.write(&stream, data2, 1, count2);
     stream.getsize(&stream, &returnedCount);
@@ -389,8 +394,7 @@ TEST_F(createDFDUnpackedTest4, FormatSRGBA8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{
-        createDFDUnpacked(KTX_FALSE, 4, 1, KTX_FALSE, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDUnpacked(KTX_FALSE, 4, 1, KTX_FALSE, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -408,8 +412,7 @@ TEST_F(createDFDUnpackedTest4, FormatSBGRA8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{
-        createDFDUnpacked(KTX_FALSE, 4, 1, KTX_TRUE, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDUnpacked(KTX_FALSE, 4, 1, KTX_TRUE, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -426,8 +429,7 @@ TEST_F(createDFDUnpackedTest4, FormatRGBA8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{
-        createDFDUnpacked(KTX_FALSE, 4, 1, KTX_FALSE, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDUnpacked(KTX_FALSE, 4, 1, KTX_FALSE, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -443,8 +445,7 @@ TEST_F(createDFDUnpackedTest3, FormatSRGB8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{
-        createDFDUnpacked(KTX_FALSE, 3, 1, KTX_FALSE, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDUnpacked(KTX_FALSE, 3, 1, KTX_FALSE, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -469,8 +470,7 @@ TEST_F(createDFDPackedTest3, FormatRGB565) {
         0
     };
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{
-        createDFDPacked(KTX_FALSE, 3, bits, channels, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDPacked(KTX_FALSE, 3, bits, channels, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -485,9 +485,8 @@ TEST_F(createDFDCompressedTest1, FormatETC1S_R8B8G8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd {
-        createDFDCompressed(c_ETC1S, 4, 4, 1, s_UNORM),
-                                                        std::free};
+    dfd_unique_ptr dfd {createDFDCompressed(c_ETC1S, 4, 4, 1, s_UNORM), std::free};
+
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
 }
@@ -501,8 +500,7 @@ TEST_F(createDFDCompressedTest1, FormatETC1S_SR8B8G8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{
-        createDFDCompressed(c_ETC1S, 4, 4, 1, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ETC1S, 4, 4, 1, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -517,7 +515,7 @@ TEST_F(createDFDCompressedTest1, FormatETC2_R8B8G8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ETC2_R8G8B8, 4, 4, 1, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ETC2_R8G8B8, 4, 4, 1, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -533,7 +531,7 @@ TEST_F(createDFDCompressedTest2, FormatETC2_R8G8B8A8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ETC2_R8G8B8A8, 4, 4, 1, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ETC2_R8G8B8A8, 4, 4, 1, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -548,7 +546,7 @@ TEST_F(createDFDCompressedTest1, FormatETC2_SR8B8G8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ETC2_R8G8B8, 4, 4, 1, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ETC2_R8G8B8, 4, 4, 1, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -565,7 +563,7 @@ TEST_F(createDFDCompressedTest2, FormatETC2_SR8G8B8A8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ETC2_R8G8B8A8, 4, 4, 1, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ETC2_R8G8B8A8, 4, 4, 1, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -580,7 +578,7 @@ TEST_F(createDFDCompressedTest1x16, FormatASTC_12x12_SRGB) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ASTC, 12, 12, 1, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ASTC, 12, 12, 1, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -595,7 +593,7 @@ TEST_F(createDFDCompressedTest1x16, FormatASTC_10x5_SRGB) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ASTC, 10, 5, 1, s_SRGB), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ASTC, 10, 5, 1, s_SRGB), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -610,7 +608,7 @@ TEST_F(createDFDCompressedTest1x16, FormatASTC_5x4) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ASTC, 5, 4, 1, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ASTC, 5, 4, 1, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -625,7 +623,7 @@ TEST_F(createDFDCompressedTest1x16, FormatASTC_10x8) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ASTC, 10, 8, 1, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ASTC, 10, 8, 1, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -640,7 +638,7 @@ TEST_F(createDFDCompressedTest1x16, FormatASTC_3x3x3) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_ASTC, 3, 3, 3, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_ASTC, 3, 3, 3, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -655,7 +653,7 @@ TEST_F(createDFDCompressedTest1, FormatBC1) {
               }
              );
 
-    std::unique_ptr<uint32_t, decltype(std::free)*> dfd{createDFDCompressed(c_BC1_RGB, 4, 4, 1, s_UNORM), std::free};
+    dfd_unique_ptr dfd{createDFDCompressed(c_BC1_RGB, 4, 4, 1, s_UNORM), std::free};
 
     EXPECT_EQ(*dfd, sizeof(expected) + 4U);
     EXPECT_EQ(memcmp(&expected, dfd.get() + 1, sizeof(expected)), 0);
@@ -677,7 +675,7 @@ TEST_F(DFDVkFormatListTest, ReconstructDFDBytesPlanes) {
     uint32_t origBytesPlane03, origBytesPlane47;
 
     for (uint32_t i = 0; i < sizeof(formats) / sizeof(VkFormat); i++) {
-        std::unique_ptr<uint32_t, decltype(std::free)*> dfd{vk2dfd(formats[i]), std::free};
+        dfd_unique_ptr dfd{vk2dfd(formats[i]), std::free};
         ASSERT_TRUE(dfd != NULL) << "vk2dfd failed to produce DFD for "
                                  << vkFormatString(formats[i]);
         uint32_t* bdb = dfd.get() + 1;
@@ -693,7 +691,7 @@ TEST_F(DFDVkFormatListTest, ReconstructDFDBytesPlanes) {
 
     // Samples that end short of a byte still take one.
     {
-        std::unique_ptr<uint32_t, decltype(std::free)*> dfd{vk2dfd(VK_FORMAT_R8G8B8A8_UNORM), std::free};
+        dfd_unique_ptr dfd{vk2dfd(VK_FORMAT_R8G8B8A8_UNORM), std::free};
         ASSERT_TRUE(dfd != NULL);
         uint32_t* bdb = dfd.get() + 1;
         bdb[KHR_DF_WORD_BYTESPLANE0] = 0U;
@@ -710,7 +708,7 @@ TEST_F(DFDVkFormatListTest, ReconstructDFDBytesPlanes) {
     // whose low 8 bits are 0; one at 0xFF08 ends at byte 8193. The DFD is
     // left unchanged.
     for (uint32_t bitOffset : {0xFF00u, 0xFF08u}) {
-        std::unique_ptr<uint32_t, decltype(std::free)*> dfd{vk2dfd(VK_FORMAT_R8G8B8A8_UNORM), std::free};
+        dfd_unique_ptr dfd{vk2dfd(VK_FORMAT_R8G8B8A8_UNORM), std::free};
         ASSERT_TRUE(dfd != NULL);
         uint32_t* bdb = dfd.get() + 1;
         bdb[KHR_DF_WORD_BYTESPLANE0] = 0U;
@@ -719,7 +717,7 @@ TEST_F(DFDVkFormatListTest, ReconstructDFDBytesPlanes) {
             KHR_DFDSETSVAL(bdb, sample, BITLENGTH, 255);
         }
         const uint32_t dfdSize = *dfd.get();
-        std::unique_ptr<uint8_t[]> before{new uint8_t[dfdSize]};
+        auto before{std::make_unique<uint8_t[]>(dfdSize)};
         memcpy(before.get(), dfd.get(), dfdSize);
         EXPECT_FALSE(reconstructDFDBytesPlanesFromSamples(dfd.get())) << "bit offset " << bitOffset;
         EXPECT_EQ(memcmp(before.get(), dfd.get(), dfdSize), 0) << "bit offset " << bitOffset;
@@ -735,7 +733,7 @@ TEST_F(DFDVkFormatListTest, ReconstructDFDBytesPlanes) {
                            + sampleCount * KHR_DF_WORD_SAMPLEWORDS;
         bdbSize *= sizeof(uint32_t);
         uint32_t dfdSize = bdbSize + 1 * sizeof(uint32_t);
-        std::unique_ptr<uint32_t[]> dfd{std::make_unique<uint32_t[]>(dfdSize)};
+        auto dfd{std::make_unique<uint32_t[]>(dfdSize)};
         uint32_t* bdb = dfd.get() + 1;
 
         KHR_DFDSETVAL(bdb, VENDORID, KHR_DF_VENDORID_KHRONOS);
@@ -787,7 +785,7 @@ TEST_F(DFDVkFormatListTest, ReconstructDFDBytesPlanes) {
 TEST_F(DFDVkFormatListTest, BidirectionalVk2DfDTest) {
 
     for (uint32_t i = 0; i < sizeof(formats) / sizeof(VkFormat); i++) {
-        std::unique_ptr<uint32_t, decltype(std::free)*> dfd{vk2dfd(formats[i]), std::free};
+        dfd_unique_ptr dfd{vk2dfd(formats[i]), std::free};
         ASSERT_TRUE(dfd != NULL) << "vk2dfd failed to produce DFD for "
                                  << vkFormatString(formats[i]);
         VkFormat formatOut = dfd2vk(dfd.get());
@@ -907,8 +905,9 @@ class HashListTest : public ::testing::Test {
 
     void constructList(bool sort) {
         KTX_error_code result;
-
-        head.reset((ktxHashList*)malloc(sizeof(ktxHashList)));
+        auto ptr = (ktxHashList*)malloc(sizeof(ktxHashList));
+        ASSERT_TRUE(ptr != NULL);
+        head.reset(ptr);
         ktxHashList_Construct(head.get());
 
         result = ktxHashList_AddKVPair(head.get(), KTX_WRITER_KEY,
@@ -981,13 +980,10 @@ TEST_F(HashListTest, ConstructSorted) {
 }
 
 TEST_F(HashListTest, ConstructCopy) {
-    std::unique_ptr<ktxHashList, decltype(ktxHashList_Destruct)*> copyHead_raii{nullptr, ktxHashList_Destruct};
-
-    constructList(true);
-
     ktxHashList copyHead;
+    std::unique_ptr<ktxHashList, decltype(ktxHashList_Destruct)*> copyHead_raii{&copyHead, ktxHashList_Destruct};
+    constructList(true);
     ktxHashList_ConstructCopy(&copyHead, *head);
-    copyHead_raii.reset(&copyHead);
 
     compareList(copyHead, true);
 }
@@ -1035,6 +1031,7 @@ class SwizzleTestBase : public ::testing::Test {
         size_t srcByteLen = width * height * num_components * sizeof(GLubyte);
         typedef GLubyte color[4];
         std::unique_ptr<color, decltype(std::free)*> dest{(color*)malloc(destByteLen), std::free};
+        ASSERT_TRUE(dest != NULL);
         memset(dest.get(), 0x7f, destByteLen);
         swizzle_to_rgba((uint8_t*)dest.get(),
                         texture->pData,
