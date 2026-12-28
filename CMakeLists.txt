@@ -208,13 +208,13 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Cl
             add_compile_definitions (_GLIBCXX_SANITIZE_VECTOR=1)
         endif ()
         # This has to be added to all (i.e., not using the target_compile_options variant)
-        add_compile_options (
-          -fno-omit-frame-pointer -fPIC
-          # GCC with UBSan reports misaligned memory accesses on x86_64 which certainly
-          # supports unaligned memory accesses. Basis Universal code automatically
-          # disables unaligned accesses when CLang + UBSan is detected but since UBSan
-          # detection on GCC is not widely standardized/supported(?) we have to explicitly
-          # disable them here.
+        add_compile_options(-fno-omit-frame-pointer -fPIC)
+        # GCC with UBSan reports misaligned memory accesses on x86_64 which certainly
+        # supports unaligned memory accesses. Basis Universal code automatically
+        # disables unaligned accesses when CLang + UBSan is detected but since UBSan
+        # detection on GCC is not widely standardized/supported(?) we have to explicitly
+        # disable them here.
+        add_compile_definitions(
           MINIZ_USE_UNALIGNED_LOADS_AND_STORES=0
           BASISD_USE_UNALIGNED_WORD_READS=0
         )
