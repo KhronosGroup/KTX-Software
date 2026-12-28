@@ -6,8 +6,10 @@
 
 #include "imageio.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
+#include <cstring>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -67,6 +69,7 @@ private:
     EXRVersion version;
     EXRHeader header;
     EXRImage image;
+    std::array<std::optional<uint32_t>, 4> channels{};
     int ec = 0;
     const char* err = nullptr;
 };
@@ -112,12 +115,89 @@ void ExrInput::open(ImageSpec& newspec) {
     if (ec != TINYEXR_SUCCESS)
         throw std::runtime_error(fmt::format("EXR header decode error: {} - {}.", ec, err));
 
-    // Determine file data format
+    // Classify channels: support standard RGBA subsets and single-channel "Y" (greyscale).
+    channels = {};
+    uint32_t recognizedChannelCount = 0;
+    khr_df_model_e colorModel = KHR_DF_MODEL_RGBSDA;
+    std::vector<uint32_t> recognizedSourceChannels;
+
+    const bool isSingleChannelY =
+        header.num_channels == 1 && std::strcmp(header.channels[0].name, "Y") == 0;
+    if (isSingleChannelY) {
+        // Single-channel "Y" EXR is a greyscale luminance image. Replicate Y across RGB
+        // when expanding to multi-channel targets, leaving alpha at its default (1.0).
+        channels = {0u, 0u, 0u, std::nullopt};
+        recognizedChannelCount = 1;
+        colorModel = KHR_DF_MODEL_YUVSDA;
+        recognizedSourceChannels.push_back(0u);
+    } else {
+        bool hasY = false;
+        bool hasRY = false;
+        bool hasBY = false;
+        std::vector<const char*> unrecognizedNames;
+
+        for (int i = 0; i < header.num_channels; ++i) {
+            const char* channelName = header.channels[i].name;
+            const auto idx = static_cast<uint32_t>(i);
+            if (std::strcmp(channelName, "R") == 0) {
+                channels[0] = idx;
+            } else if (std::strcmp(channelName, "G") == 0) {
+                channels[1] = idx;
+            } else if (std::strcmp(channelName, "B") == 0) {
+                channels[2] = idx;
+            } else if (std::strcmp(channelName, "A") == 0) {
+                channels[3] = idx;
+            } else {
+                if (std::strcmp(channelName, "Y") == 0) {
+                    hasY = true;
+                } else if (std::strcmp(channelName, "RY") == 0) {
+                    hasRY = true;
+                } else if (std::strcmp(channelName, "BY") == 0) {
+                    hasBY = true;
+                }
+                unrecognizedNames.push_back(channelName);
+            }
+            // TODO: check for "AR", "AG", "AB" and make texture with pre-multiplied alpha
+            // provided there is also an A channel? Or reject?
+        }
+
+        const bool hasRGB =
+            channels[0].has_value() || channels[1].has_value() || channels[2].has_value();
+        if (hasY && (hasRY || hasBY) && !hasRGB) {
+            throw std::runtime_error(
+                "EXR load error: Luminance/chroma (Y, RY, BY) images are not supported.");
+        }
+
+        if (hasY && channels[3].has_value() && !hasRGB) {
+            throw std::runtime_error(
+                "EXR load error: Luminance-alpha (Y, A) images are not supported.");
+        }
+
+        for (const auto& ch : channels) {
+            if (ch.has_value()) {
+                ++recognizedChannelCount;
+                recognizedSourceChannels.push_back(*ch);
+            }
+        }
+
+        if (recognizedChannelCount == 0) {
+            throw std::runtime_error(
+                "EXR load error: File contains no recognized channels "
+                "(expected R, G, B, A or single-channel Y).");
+        }
+
+        for (const char* channelName : unrecognizedNames) {
+            warning(fmt::format("EXR load warning: Unrecognized channel \"{}\" is ignored.",
+                                channelName));
+        }
+    }
+
+    // Determine file data format from recognized channels
     uint32_t bitDepth = 0;
-    ImageInputFormatType formatType;
+    ImageInputFormatType formatType = ImageInputFormatType::exr_float;
     int qualifiers = 0;
 
-    for (int i = 0; i < header.num_channels; i++) {
+    for (uint32_t i : recognizedSourceChannels) {
         const auto type = header.channels[i].pixel_type;
         switch (type) {
         case TINYEXR_PIXELTYPE_FLOAT:
@@ -174,12 +254,12 @@ void ExrInput::open(ImageSpec& newspec) {
                             1,
                             // We make TinyEXR decode to top-left.
                             ImageSpec::Origin(ImageSpec::Origin::eLeft, ImageSpec::Origin::eTop),
-                            header.num_channels,
+                            recognizedChannelCount,
                             bitDepth,
                             static_cast<khr_df_sample_datatype_qualifiers_e>(qualifiers),
                             KHR_DF_TRANSFER_LINEAR,
                             colorPrimaries,
-                            KHR_DF_MODEL_RGBSDA),
+                            colorModel),
                         formatType);
 
     newspec = spec();
@@ -201,6 +281,13 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
     if (!targetFormat.sameUnitAllChannels() || targetFormat.samples.empty())
         throw std::runtime_error(fmt::format("EXR load error: "
                 "Requested format conversion to different channels is not supported."));
+
+    const auto numTargetChannels = targetFormat.channelCount();
+    if (numTargetChannels == 0 || numTargetChannels > channels.size()) {
+        throw std::runtime_error(fmt::format(
+            "EXR load error: Requested decode into {} channels is not supported.",
+            numTargetChannels));
+    }
 
     const auto targetBitDepth = targetFormat.samples[0].bitLength + 1;
     const bool targetL = targetFormat.samples[0].qualifierLinear;
@@ -225,11 +312,24 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
                 targetS ? " Signed" : "",
                 targetF ? " Float" : ""));
 
+    const auto isRecognizedChannel = [&](uint32_t channelIndex) {
+        return std::any_of(channels.begin(), channels.end(), [&](const auto& ch) {
+            return ch.has_value() && *ch == channelIndex;
+        });
+    };
+
     for (int i = 0; i < header.num_channels; ++i) {
-        header.requested_pixel_types[i] = requestedType;
-        if (header.pixel_types[i] != TINYEXR_PIXELTYPE_HALF && header.pixel_types[i] != requestedType)
-            throw std::runtime_error(fmt::format("EXR load error: "
+        if (isRecognizedChannel(static_cast<uint32_t>(i))) {
+            header.requested_pixel_types[i] = requestedType;
+            if (header.pixel_types[i] != TINYEXR_PIXELTYPE_HALF &&
+                header.pixel_types[i] != requestedType) {
+                throw std::runtime_error(fmt::format(
+                    "EXR load error: "
                     "Requested format conversion from the input type is not supported."));
+            }
+        } else {
+            header.requested_pixel_types[i] = header.pixel_types[i];
+        }
     }
 
     // Load image version
@@ -270,31 +370,11 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
 
     const auto height = static_cast<uint32_t>(image.height);
     const auto width = static_cast<uint32_t>(image.width);
-    const auto numSourceChannels = static_cast<uint32_t>(image.num_channels);
-    const auto numTargetChannels = targetFormat.channelCount();
 
     const auto expectedBufferByteCount = height * width * numTargetChannels * targetBitDepth / 8;
     if (bufferByteCount != expectedBufferByteCount)
         throw std::runtime_error(fmt::format("EXR load error: "
                 "Provided target buffer size is {} does not match the expected value: {}.", bufferByteCount, expectedBufferByteCount));
-
-    // Find the RGBA channels
-    std::array<std::optional<uint32_t>, 4> channels;
-    for (uint32_t i = 0; i < numSourceChannels; ++i) {
-        if (std::strcmp(header.channels[i].name, "R") == 0)
-            channels[0] = i;
-        else if (std::strcmp(header.channels[i].name, "G") == 0)
-            channels[1] = i;
-        else if (std::strcmp(header.channels[i].name, "B") == 0)
-            channels[2] = i;
-        else if (std::strcmp(header.channels[i].name, "A") == 0)
-            channels[3] = i;
-        else
-            warning(fmt::format("EXR load warning: Unrecognized channel \"{}\" is ignored.", header.channels[i].name));
-        // TODO: check for 1 channel "Y" and make greyscale texture.
-        // TODO: check for "Y", "RY" and "BY" (luminance/chroma) and reject as unsupported.
-        // TODO: check for "AR", "AG", "AB" and make texture with pre-multipled alpha provided there is also an A channel? Or reject?
-    }
 
     // Copy tiled data
     const auto copyTiledData = [&](unsigned char* ptr, uint32_t dataSize, const void* defaultColor) {

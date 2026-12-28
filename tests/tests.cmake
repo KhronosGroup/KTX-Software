@@ -146,6 +146,50 @@ gtest_discover_tests(unittests
     DISCOVERY_TIMEOUT 20
 )
 
+if(TARGET imageio)
+    add_executable( imageiotests
+        unittests/exr_unittests.cc
+        tests.cmake
+    )
+    set_test_properties(imageiotests)
+    set_code_sign(imageiotests)
+    set_target_properties(imageiotests PROPERTIES
+        CXX_VISIBILITY_PRESET ${STATIC_APP_LIB_SYMBOL_VISIBILITY}
+    )
+
+    target_compile_features( imageiotests PUBLIC cxx_std_20 )
+
+    target_include_directories(
+        imageiotests
+    PRIVATE
+        ${PROJECT_SOURCE_DIR}/tools/imageio
+    )
+
+    target_include_directories(
+        imageiotests
+    SYSTEM PRIVATE
+        ${PROJECT_SOURCE_DIR}/external
+        ${PROJECT_SOURCE_DIR}/external/dfdutils
+        ${PROJECT_SOURCE_DIR}/other_include
+    )
+
+    target_link_libraries(
+        imageiotests
+        GTest::gtest_main
+        imageio
+        ktx
+        basisu_encoder
+        objUtil
+        fmt::fmt
+        ${CMAKE_THREAD_LIBS_INIT}
+    )
+
+    gtest_discover_tests(imageiotests
+        TEST_PREFIX imageiotest.
+        DISCOVERY_TIMEOUT 20
+    )
+endif()
+
 gtest_discover_tests(texturetests
     TEST_PREFIX texturetest.
     DISCOVERY_TIMEOUT 20
