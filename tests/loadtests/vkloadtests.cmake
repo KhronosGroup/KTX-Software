@@ -321,6 +321,7 @@ target_link_libraries( vkloadtests ${LOAD_TEST_COMMON_LIBS} )
 target_compile_definitions(
     vkloadtests
 PRIVATE
+    $<$<CONFIG:Debug>:DEBUG>
     $<TARGET_PROPERTY:ktx,INTERFACE_COMPILE_DEFINITIONS>
     $<$<PLATFORM_ID:Windows>:NOMINMAX>
 )

@@ -82,6 +82,7 @@ set_test_properties(unittests)
 set_code_sign(unittests)
 
 target_compile_features( unittests PUBLIC cxx_std_20 )
+target_compile_definitions( unittests PRIVATE $<$<CONFIG:Debug>:DEBUG> )
 
 target_include_directories(
     unittests

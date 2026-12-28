@@ -25,6 +25,9 @@ if(KTX_FEATURE_TESTS)
     add_subdirectory(ktxdiff)
     set(KTX_DIFF_PATH $<TARGET_FILE:ktxdiff>)
     include(tests.cmake)
+    if(NOT CMAKE_CROSSCOMPILING)
+        add_subdirectory(use-ktx/package)
+    endif()
 endif()
 
 # ktx cli tools tests

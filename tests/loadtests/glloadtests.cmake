@@ -34,6 +34,8 @@ function( create_gl_target target version sources common_resources ktx_file_sour
         ${resources}
     )
 
+    target_compile_definitions(${target} PRIVATE $<$<CONFIG:Debug>:DEBUG>)
+
     set_code_sign(${target})
 
     # Nota Bene.

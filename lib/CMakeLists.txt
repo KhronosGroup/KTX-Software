@@ -319,9 +319,8 @@ macro(common_libktx_settings target enable_write library_type)
 
     target_compile_definitions(
         ${target}
-    PUBLIC
-        "$<$<CONFIG:Debug>:_DEBUG;DEBUG>"
     PRIVATE
+        "$<$<CONFIG:Debug>:_DEBUG;DEBUG>"
         LIBKTX
         SUPPORT_SOFTWARE_ETC_UNPACK=$<IF:$<BOOL:${LIBKTX_FEATURE_ETC_UNPACK}>,1,0>
     )
