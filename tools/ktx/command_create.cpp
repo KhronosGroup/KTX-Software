@@ -57,6 +57,7 @@ struct OptionsCreate {
     inline static const char* k1D = "1d";
     inline static const char* kCubemap = "cubemap";
     inline static const char* kRaw = "raw";
+    inline static const char* kNoWarnOnLargeTextures = "no-warn-on-large-textures";
     inline static const char* kWidth = "width";
     inline static const char* kHeight = "height";
     inline static const char* kDepth = "depth";
@@ -96,6 +97,7 @@ struct OptionsCreate {
     VkFormat vkFormat = VK_FORMAT_UNDEFINED;
     FormatDescriptor formatDesc;
     bool raw = false;
+    bool noWarnOnLargeTextures = false;
 
     std::optional<uint32_t> width;
     std::optional<uint32_t> height;
@@ -158,6 +160,8 @@ struct OptionsCreate {
                 (k1D, "Create a 1D texture. If not set the texture will be a 2D or 3D texture.")
                 (kCubemap, "Create a cubemap texture. If not set the texture will be a 2D or 3D texture.")
                 (kRaw, "Create from raw image data.")
+                (kNoWarnOnLargeTextures, "Disable the warning about base-level texture dimensions exceeding"
+                    " 16384 texels. Only use when knowingly processing very large textures.")
                 (kWidth, "Base level width in pixels. Required with --raw. For non-raw, if not set,"
                     " the image width is used otherwise the image is resampled to this width and"
                     " any provided mip levels are resampled proportionately. For non-raw it enables"
@@ -448,6 +452,7 @@ struct OptionsCreate {
         _1d = args[k1D].as<bool>();
         cubemap = args[kCubemap].as<bool>();
         raw = args[kRaw].as<bool>();
+        noWarnOnLargeTextures = args[kNoWarnOnLargeTextures].as<bool>();
 
         if (args[kWidth].count())
             width = args[kWidth].as<uint32_t>();
@@ -884,7 +889,8 @@ Create a KTX2 file from various input files.
     images based on the used options.
 
     If any base-level texture dimension exceeds 16384 texels, a warning is
-    printed because some GPUs may not support the resulting texture.
+    printed because some GPUs may not support the resulting texture. The warning
+    can be suppressed with @b \--no-warn-on-large-textures.
 
 @section ktx\_create\_options OPTIONS
   @subsection ktx\_create\_options\_general General Options
@@ -942,6 +948,10 @@ Create a KTX2 file from various input files.
             Cubemap Orientation, for more details.</dd>
         <dt>\--raw</dt>
         <dd>Create from raw image data.</dd>
+        <dt>\--no-warn-on-large-textures</dt>
+        <dd>Disable the warning about base-level texture dimensions exceeding
+            16384 texels. Only use when knowingly processing very large
+            textures.</dd>
         <dt>\--width</dt>
         <dd>Base level width in pixels. Required with @b \--raw. For non-raw, if not
             set, the image width is used otherwise the image is resampled to this width
@@ -2064,7 +2074,7 @@ void CommandCreate::executeCreate() {
 
     constexpr uint32_t commonDimensionLimit = 16384;
     const auto maxDimension = std::max({texture->baseWidth, texture->baseHeight, texture->baseDepth});
-    if (maxDimension > commonDimensionLimit)
+    if (!options.noWarnOnLargeTextures && maxDimension > commonDimensionLimit)
         warning("Texture dimension {} exceeds {} texels; some GPUs may not support this texture.",
                 maxDimension, commonDimensionLimit);
 }
