@@ -493,7 +493,7 @@ public:
     void flush() { activeStream->flush(); }
 
     void removeOnDestruct() { removeAtDestruct = true; }
-    void writeKTX2(ktxTexture* texture, Reporter& report);
+    void writeKTX2(ktxTexture2* texture, Reporter& report);
     void write(const char* data, std::size_t size, Reporter& report);
 };
 

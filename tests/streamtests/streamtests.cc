@@ -469,7 +469,7 @@ TEST_F(ktxStreamTest, CanWriteKtx2ToCppStream)
         // We're about to write to `dstStream`
         dstStream.seek_mode(std::ios::out);
 
-        err = ktxTexture_WriteToStream(srcTexture2.handle<ktxTexture>(), dstStream.stream());
+        err = ktxTexture2_WriteToStream(srcTexture2, dstStream.stream());
         EXPECT_EQ(err, KTX_SUCCESS) << "Failed to convert KTX1 -> KTX2 to C++ stream: " << ktxErrorString(err);
     }
     {

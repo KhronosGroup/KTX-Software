@@ -92,7 +92,9 @@ template <typename S> inline S minimum(S a, S b) { return (a < b) ? a : b; }
  *    value in destination and not perform modulo.
  *  - float -> [SU] Integral is UB if source is out-of-range of destination's
  *    integral type.
- *  - [SU] integral -> float is always safe (at least for IEEE-754 floats).
+ *  - [SU] integral -> float is always safe (at least for IEEE-754 floats)
+ *    because [u]int64_t sits comfortably within the rage of float32
+ *    (i.e., [~-3.4e+38,+3.4e38]).
  *
  * see: https://ece.uvic.ca/~frodo/cppdraft/n4659/html/conv#1.2
  * */
@@ -161,6 +163,8 @@ static_assert(safe_clamp_cast_to<int64_t, uint32_t>(INT64_MAX) == UINT32_MAX);
 static_assert(safe_clamp_cast_to<int64_t, uint8_t>(INT64_MAX - 1) == UINT8_MAX);
 //static_assert(static_cast<uint8_t>(INT64_MAX - 1) == UINT8_MAX);  //<-- this will fail!
 static_assert(safe_clamp_cast_to<float, uint8_t>(300.0f) == 255);
+static_assert(safe_clamp_cast_to<float, uint8_t>(200.0f) == 200);
+static_assert(safe_clamp_cast_to<float, uint8_t>(5434369034.0f) == 255);
 static_assert(safe_clamp_cast_to<float, uint8_t>(-300.0f) == 0);
 static_assert(safe_clamp_cast_to<int64_t, float>(INT64_MAX) == INT64_MAX);
 static_assert(safe_clamp_cast_to<int64_t, uint32_t>(INT64_MAX - UINT32_MAX) == UINT32_MAX);
