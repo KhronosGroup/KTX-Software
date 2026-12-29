@@ -36,3 +36,12 @@ and resulting material to reasonably consider it Your original creation, and
 You are not aware of any third-party license, intellectual property claim, or
 other restriction arising from such use that is associated with any part of
 Your Contribution or use thereof.
+
+## Changing the actions a workflow uses
+
+The actions the workflows use are recorded in `.github/workflows/actions.lock`.
+After you add, remove or change a `uses:` line, run `gh actions-lock` at the
+root of the repository and commit the updated lockfile with your change, as
+GitHub's [guide](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies)
+describes. The command is a GitHub CLI extension, installed with
+`gh extension install github/gh-actions-lock`.

@@ -49,6 +49,9 @@ on:
   # Allow manual trigger
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check-mkvk:
     strategy:
@@ -62,7 +65,9 @@ jobs:
       WERROR: ON
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6.1.0
+      with:
+        persist-credentials: false
 
     - name: Clone KTX-Specification repo
       run: |

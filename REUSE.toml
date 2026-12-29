@@ -226,3 +226,9 @@ path = ["vcpkg.json", "vcpkg-configuration.json"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2024 The Khronos Group Inc."
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ".github/workflows/actions.lock"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 The Khronos Group Inc."
+SPDX-License-Identifier = "Apache-2.0"
