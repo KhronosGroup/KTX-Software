@@ -38,6 +38,7 @@ extern "C" {
 #endif
 
 #include "basisu_c_binding.h"
+#include "texture2.h"
 
 namespace {
 
@@ -181,9 +182,9 @@ void test_texture_set( TextureSet & textureSet, FormatFeature & format ) {
 
     ASSERT_TRUE(read_success) << "Could not open texture file " << path;
 
-    KTX_error_code result;
+    ktx_error_code_e result;
     
-    ktxTexture2* newTex = 0;
+    ktxTexture2* newTex{nullptr};
     
     result = ktxTexture2_CreateFromMemory(
         (const ktx_uint8_t*) data,
@@ -191,8 +192,11 @@ void test_texture_set( TextureSet & textureSet, FormatFeature & format ) {
         KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
         (ktxTexture2**)&newTex
         );
-    
+
     ASSERT_EQ(result,KTX_SUCCESS);
+
+    std::unique_ptr<ktxTexture2, decltype(ktxTexture2_Destroy)*>
+        texture_raii{newTex, ktxTexture2_Destroy};
 
     result = ktxTexture2_TranscodeBasis(
                                         newTex,
@@ -208,8 +212,6 @@ void test_texture_set( TextureSet & textureSet, FormatFeature & format ) {
     int cmp = std::memcmp(basisTranscodedData,newTex->pData,finalSize);
 
     ASSERT_EQ(cmp,0);
-
-    ktxTexture_Destroy(ktxTexture(newTex));
 
     free(data);
     free(basisTranscodedData);
@@ -261,13 +263,13 @@ roundTripUastcHdr6x6i(ktx_uint32_t numDimensions) {
     createInfo.isArray = KTX_FALSE;
     createInfo.generateMipmaps = KTX_FALSE;
 
-    ktxTexture2* texture = nullptr;
-    KTX_error_code result = ktxTexture2_Create(&createInfo,
+    ktxTexture2* texture{nullptr};
+    ktx_error_code_e result = ktxTexture2_Create(&createInfo,
                                               KTX_TEXTURE_CREATE_ALLOC_STORAGE,
                                               &texture);
     ASSERT_EQ(result, KTX_SUCCESS) << ktxErrorString(result);
-    std::unique_ptr<ktxTexture2, void(*)(ktxTexture2*)> texture_raii(
-        texture, [](ktxTexture2* t) { ktxTexture_Destroy(ktxTexture(t)); });
+    std::unique_ptr<ktxTexture2, decltype(ktxTexture2_Destroy)*>
+        texture_raii{texture, ktxTexture2_Destroy};
 
     for (ktx_uint32_t level = 0; level < createInfo.numLevels; level++) {
         const ktx_uint32_t width = std::max(1u, createInfo.baseWidth >> level);
@@ -284,8 +286,7 @@ roundTripUastcHdr6x6i(ktx_uint32_t numDimensions) {
                     pixels[i + 3] = floatToHalf(1.0f);
                 }
             }
-            result = ktxTexture_SetImageFromMemory(
-                         ktxTexture(texture), level, 0, slice,
+            result = ktxTexture2_SetImageFromMemory(texture, level, 0, slice,
                          reinterpret_cast<const ktx_uint8_t*>(pixels.data()),
                          pixels.size() * sizeof(ktx_uint16_t));
             ASSERT_EQ(result, KTX_SUCCESS) << ktxErrorString(result);
@@ -363,12 +364,12 @@ checkSmallPvrtc1Levels(ktx_basis_codec_e codec, ktx_uint32_t baseWidth,
     createInfo.generateMipmaps = KTX_FALSE;
 
     ktxTexture2* texture = nullptr;
-    KTX_error_code result = ktxTexture2_Create(&createInfo,
+    ktx_error_code_e result = ktxTexture2_Create(&createInfo,
                                               KTX_TEXTURE_CREATE_ALLOC_STORAGE,
                                               &texture);
     ASSERT_EQ(result, KTX_SUCCESS) << ktxErrorString(result);
-    std::unique_ptr<ktxTexture2, void(*)(ktxTexture2*)> texture_raii(
-        texture, [](ktxTexture2* t) { ktxTexture_Destroy(ktxTexture(t)); });
+    std::unique_ptr<ktxTexture2, decltype(ktxTexture2_Destroy)*>
+        texture_raii{texture, ktxTexture2_Destroy};
 
     // Opaque, with a red left half, a blue right half and a green ramp from
     // top to bottom, so that the blocks of a level 2 blocks wide or 2 blocks
@@ -387,8 +388,7 @@ checkSmallPvrtc1Levels(ktx_basis_codec_e codec, ktx_uint32_t baseWidth,
                 pixels[i + 3] = 255;
             }
         }
-        result = ktxTexture_SetImageFromMemory(ktxTexture(texture), level, 0,
-                                               0, pixels.data(), pixels.size());
+        result = ktxTexture2_SetImageFromMemory(texture, level, 0, 0, pixels.data(), pixels.size());
         ASSERT_EQ(result, KTX_SUCCESS) << ktxErrorString(result);
     }
 
@@ -410,11 +410,9 @@ checkSmallPvrtc1Levels(ktx_basis_codec_e codec, ktx_uint32_t baseWidth,
             continue;
         const ktx_uint32_t paddedX = std::max(2u, blocksX);
         const ktx_uint32_t paddedY = std::max(2u, blocksY);
-        ASSERT_EQ(ktxTexture_GetImageSize(ktxTexture(texture), level),
-                  paddedX * paddedY * blockSize);
+        ASSERT_EQ(ktxTexture2_GetImageSize(texture, level), paddedX * paddedY * blockSize);
         ktx_size_t offset;
-        result = ktxTexture_GetImageOffset(ktxTexture(texture), level, 0, 0,
-                                           &offset);
+        result = ktxTexture2_GetImageOffset(texture, level, 0, 0, &offset);
         ASSERT_EQ(result, KTX_SUCCESS) << ktxErrorString(result);
         const ktx_uint8_t* image = texture->pData + offset;
         for (ktx_uint32_t y = 0; y < paddedY; y++) {

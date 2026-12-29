@@ -18,9 +18,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 #include <KHR/khr_df.h>
 #include <fmt/format.h>
@@ -73,6 +76,97 @@ template <typename S> inline S minimum(S a, S b) { return (a < b) ? a : b; }
 #else
 #define INLINE __inline__
 #endif
+
+/* Safely clamp-then-cast given source component integral/float value to target
+ * integral/float value while taking signedness and overflows into account.
+ *
+ * It is advised to use this rather than simply `static_cast<targetType>(source)`
+ * because, at least for C++17, casting:
+ *  - [US] integral -> S integral is implementation-defined casting a value that
+ *    cannot be represented in destination signed integral type (and
+ *    CLang+UBSan rightfully complains about this). E.g.,
+ *    static_cast<int8_t>(200u); is implementation defined.
+ *  - [US] integral -> U integral is always safe BUT it ALWAYS performs:
+ *    source % 2^N where N is number of bits in destination type (e.g., 8 for
+ *    uint8_t/int8_t). In our use case, we want to clamp to max representable
+ *    value in destination and not perform modulo.
+ *  - float -> [SU] Integral is UB if source is out-of-range of destination's
+ *    integral type.
+ *  - [SU] integral -> float is always safe (at least for IEEE-754 floats).
+ *
+ * see: https://ece.uvic.ca/~frodo/cppdraft/n4659/html/conv#1.2
+ * */
+template <typename S, typename T>
+constexpr T safe_clamp_cast_to(S source) {
+    static_assert((std::is_integral_v<S> && !std::is_same_v<S, bool>) || std::is_same_v<S, float>,
+                  "source type S must be an integral or floating-point (only floats currently) value");
+    static_assert((std::is_integral_v<T> && !std::is_same_v<T, bool>) || std::is_same_v<T, float>,
+                  "target type T must be an integral or floating-point (only floats currently) value");
+    // shortcut: just return source if target type == source type
+    if constexpr (std::is_same_v<S, T>) return source;
+    // we can't safely do integral <-> floating-point casts so we have to be careful here
+    if constexpr (std::is_integral_v<T> && std::is_integral_v<S>) {
+        // [SU] Integral -> [SU] Integral (e.g., int16 and uint8_t)
+        const auto min_t = std::numeric_limits<T>::min();
+        const auto max_t = std::numeric_limits<T>::max();
+        if constexpr (std::is_signed_v<T> == std::is_signed_v<S>) {
+            //    S Integral -> S Integral
+            // or U Integral -> U Integral
+            if (source >= max_t) return max_t;
+            if (source <= min_t) return min_t;
+        } else if constexpr (std::is_signed_v<T>) {
+            // U Integral -> S Integral
+            using UT = std::make_unsigned_t<T>;
+            if (source >= static_cast<UT>(max_t)) return max_t;
+        } else {
+            // S Integral -> U Integral
+            if (source <= 0) return 0;
+            using US = std::make_unsigned_t<S>;
+            if (static_cast<US>(source) > max_t) return max_t;
+        }
+    } else if constexpr (std::is_integral_v<T>) {
+        // Float -> [SU] Integral
+        // according to C++17 spec [conv.double], it is UB to convert to out-of-range destination integral
+        constexpr auto max_t = static_cast<S>(std::numeric_limits<T>::max());
+        // treat NaNs as 0s
+        if (std::isnan(source)) return 0;
+        if constexpr (std::is_signed_v<T>) {
+            // Float -> S Integral
+            constexpr auto min_t = static_cast<S>(std::numeric_limits<T>::min());
+            if (source <= min_t) return min_t;
+            if (source >= max_t) return max_t;
+        } else {
+            // Float -> U Integral
+            if (source <= 0) return 0;
+            if (source >= max_t) return max_t;
+        }
+    }
+
+    // [SU] Integral -> Float:
+    // for IEEE-754 floats, integrals are always within the range of a float
+    // => so no UB risk and just convert directly
+
+    // cast is now guranteed not to cause UB
+    return static_cast<T>(source);
+}
+
+/* compile-time testing just to be extra sure
+ * (because getting safe_clamp_cast_to right is crucial) */
+static_assert(safe_clamp_cast_to<uint8_t, int8_t>(250u) == INT8_MAX);
+static_assert(safe_clamp_cast_to<uint8_t, int16_t>(250u) == 250);
+static_assert(safe_clamp_cast_to<uint16_t, int8_t>(UINT16_MAX) == INT8_MAX);
+//static_assert(static_cast<int8_t>(UINT16_MAX) == INT8_MAX);  //<-- this fails on my machine
+static_assert(safe_clamp_cast_to<uint16_t, int16_t>(UINT16_MAX) == INT16_MAX);
+static_assert(safe_clamp_cast_to<int64_t, uint32_t>(INT64_MAX) == UINT32_MAX);
+static_assert(safe_clamp_cast_to<int64_t, uint8_t>(INT64_MAX - 1) == UINT8_MAX);
+//static_assert(static_cast<uint8_t>(INT64_MAX - 1) == UINT8_MAX);  //<-- this will fail!
+static_assert(safe_clamp_cast_to<float, uint8_t>(300.0f) == 255);
+static_assert(safe_clamp_cast_to<float, uint8_t>(-300.0f) == 0);
+static_assert(safe_clamp_cast_to<int64_t, float>(INT64_MAX) == INT64_MAX);
+static_assert(safe_clamp_cast_to<int64_t, uint32_t>(INT64_MAX - UINT32_MAX) == UINT32_MAX);
+static_assert(safe_clamp_cast_to<uint64_t, uint32_t>(UINT64_MAX - UINT32_MAX) == UINT32_MAX);
+//static_assert(static_cast<uint32_t>(INT64_MAX - UINT32_MAX) == UINT32_MAX);  //<-- fails; result is 0
+//static_assert(static_cast<uint32_t>(UINT64_MAX - UINT32_MAX) == UINT32_MAX);  //<-- fails; result is 0
 
 struct ColorPrimaryTransform {
     ColorPrimaryTransform() {}
@@ -766,20 +860,23 @@ class Image {
 // Base class for template and specializations
 template<typename componentType, uint32_t componentCount>
 class ImageT : public Image {
+  static_assert(
+      (std::is_integral_v<componentType> && !std::is_same_v<componentType, bool>) ||
+      std::is_same_v<componentType, float>,
+      "componentType must be an integral or floating-point (currently only floats) value");
+
   friend class ImageT<componentType, 1>;
   friend class ImageT<componentType, 2>;
   friend class ImageT<componentType, 3>;
   friend class ImageT<componentType, 4>;
   public:
     using Color = color<componentType, componentCount>;
-    ImageT(uint32_t w, uint32_t h) : Image(w, h)
+    ImageT(uint32_t w, uint32_t h) : Image(w, h), freePixels{true}
     {
         size_t bytes = sizeof(Color) * w * h;
         pixels = (Color*)malloc(bytes);
         if (!pixels)
             throw std::bad_alloc();
-
-        freePixels = true;
 
         for (uint32_t p = 0; p < w * h; ++p)
             for(uint32_t c = 0; c < componentCount; ++c)
@@ -797,7 +894,7 @@ class ImageT : public Image {
     }
 
     const Color& operator() (uint32_t x, uint32_t y) const {
-       assert(x < width && y < height); return pixels[x + y * width];
+        assert(x < width && y < height); return pixels[x + y * width];
     }
     Color& operator() (uint32_t x, uint32_t y) {
         assert(x < width && y < height); return pixels[x + y * width];
@@ -823,6 +920,8 @@ class ImageT : public Image {
         return image;
     }
 
+    // TODO: if componentType is uint64_t, and a value instance val is, say, UINT64_MAX - UINT32_MAX,
+    //       the static_cast<uint32_t>(val) will give 0; this is not what we want.
     virtual std::vector<uint8_t> getUNORM(uint32_t numChannels, uint32_t targetBits, uint32_t sBits) const override {
         assert(numChannels <= componentCount);
         assert(targetBits == 8 || targetBits == 16 || targetBits == 32);
@@ -1003,68 +1102,26 @@ class ImageT : public Image {
 
     virtual std::vector<uint8_t> getUINT(uint32_t numChannels, uint32_t targetBits) const override {
         assert(numChannels <= componentCount);
-        assert(targetBits == 8 || targetBits == 16 || targetBits == 32 || targetBits == 64);
-
-        const uint32_t targetBytes = targetBits / 8;
-        std::vector<uint8_t> data(height * width * numChannels * targetBytes);
-
-        for (uint32_t y = 0; y < height; ++y) {
-            for (uint32_t x = 0; x < width; ++x) {
-                for (uint32_t c = 0; c < numChannels; ++c) {
-                    const auto value = c < componentCount ? pixels[y * width + x][c] : c != 3 ? 0 : componentType{1};
-                    auto* target = data.data() + (y * width * numChannels + x * numChannels + c) * targetBytes;
-
-                    if (targetBytes == 1) {
-                        const auto outValue = static_cast<uint8_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 2) {
-                        const auto outValue = static_cast<uint16_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 4) {
-                        const auto outValue = static_cast<uint32_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 8) {
-                        const auto outValue = static_cast<uint64_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    }
-                }
-            }
+        switch (targetBits) {
+            case 8:  return getUINTImpl<uint8_t>(numChannels);
+            case 16: return getUINTImpl<uint16_t>(numChannels);
+            case 32: return getUINTImpl<uint32_t>(numChannels);
+            case 64: return getUINTImpl<uint64_t>(numChannels);
+            default:
+                throw std::invalid_argument("target bits should be: 8, 16, 32, or 64");
         }
-
-        return data;
     }
 
     virtual std::vector<uint8_t> getSINT(uint32_t numChannels, uint32_t targetBits) const override {
         assert(numChannels <= componentCount);
-        assert(targetBits == 8 || targetBits == 16 || targetBits == 32 || targetBits == 64);
-
-        const uint32_t targetBytes = targetBits / 8;
-        std::vector<uint8_t> data(height * width * numChannels * targetBytes);
-
-        for (uint32_t y = 0; y < height; ++y) {
-            for (uint32_t x = 0; x < width; ++x) {
-                for (uint32_t c = 0; c < numChannels; ++c) {
-                    const auto value = c < componentCount ? pixels[y * width + x][c] : c != 3 ? 0 : componentType{1};
-                    auto* target = data.data() + (y * width * numChannels + x * numChannels + c) * targetBytes;
-
-                    if (targetBytes == 1) {
-                        const auto outValue = static_cast<int8_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 2) {
-                        const auto outValue = static_cast<int16_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 4) {
-                        const auto outValue = static_cast<int32_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 8) {
-                        const auto outValue = static_cast<int64_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    }
-                }
-            }
+        switch (targetBits) {
+            case 8:  return getSINTImpl<int8_t>(numChannels);
+            case 16: return getSINTImpl<int16_t>(numChannels); 
+            case 32: return getSINTImpl<int32_t>(numChannels);
+            case 64: return getSINTImpl<int64_t>(numChannels);
+            default:
+                throw std::invalid_argument("target bits should be: 8, 16, 32, or 64");
         }
-
-        return data;
     }
 
     virtual std::vector<uint8_t> getUINTPacked(uint32_t c0, uint32_t c1, uint32_t c2, uint32_t c3) const override {
@@ -1407,8 +1464,46 @@ class ImageT : public Image {
         }
     }
 
+    template <typename targetType>
+    std::vector<uint8_t> getUINTImpl(uint32_t numChannels) const {
+        size_t pitch{width * numChannels};
+        std::vector<uint8_t> data(height * pitch * sizeof(targetType));
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x) {
+                for (uint32_t c = 0; c < numChannels; ++c) {
+                    const auto value = c < componentCount ? pixels[y * width + x][c] : c != 3 ? 0 : componentType{1};
+                    auto* target = data.data() + (y * pitch + x * numChannels + c) * sizeof(targetType);
+                    const auto outValue = safe_clamp_cast_to<componentType, targetType>(value);
+                    std::memcpy(target, &outValue, sizeof(targetType));
+                }
+            }
+        }
+
+        return data;
+    }
+
+    template <typename targetType>
+    std::vector<uint8_t> getSINTImpl(uint32_t numChannels) const {
+        size_t pitch{width * numChannels};
+        std::vector<uint8_t> data(height * pitch * sizeof(targetType));
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x) {
+                for (uint32_t c = 0; c < numChannels; ++c) {
+                    const auto value = c < componentCount ? pixels[y * width + x][c]
+                                       : c != 3           ? 0
+                                                          : componentType{1};
+                    auto* target = data.data() + (y * pitch + x * numChannels + c) * sizeof(targetType);
+                    const auto outValue = safe_clamp_cast_to<componentType, targetType>(value);
+                    std::memcpy(target, &outValue, sizeof(targetType));
+                }
+            }
+        }
+
+        return data;
+    }
+
     Color* pixels;
-    bool freePixels;
+    const bool freePixels;
 };
 
 using r8color = color<uint8_t, 1>;

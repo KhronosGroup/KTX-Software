@@ -529,14 +529,12 @@ ktxTexture2_construct(ktxTexture2* This,
                                      KTX_FORMAT_VERSION_TWO);
         levelIndex[level].byteLength =
             levelIndex[level].uncompressedByteLength;
-        levelIndex[level].byteOffset =
-            ktxTexture_calcLevelOffset(ktxTexture(This), level);
+        levelIndex[level].byteOffset = ktxTexture2_calcLevelOffset(This, level);
     }
 
     // Allocate storage, if requested.
     if (storageAllocation == KTX_TEXTURE_CREATE_ALLOC_STORAGE) {
-        This->dataSize
-                = ktxTexture_calcDataSizeTexture(ktxTexture(This));
+        This->dataSize = ktxTexture2_calcDataSizeTexture(This);
         This->pData = malloc(This->dataSize);
         if (This->pData == NULL) {
             result = KTX_OUT_OF_MEMORY;
@@ -1779,6 +1777,20 @@ ktxTexture2_calcDataSizeLevels(ktxTexture2* This, ktx_uint32_t levels)
     dataSize += ktxTexture_calcLevelSize(ktxTexture(This), 0,
                                          KTX_FORMAT_VERSION_TWO);
     return dataSize;
+}
+
+/**
+ * @memberof ktxTexture2 @private
+ * @~English
+ * @brief Return the number of bytes needed to store all the image data for
+ *        a ktxTexture2.
+ *
+ * @param[in] This  pointer to the ktxTexture2 object of interest.
+ *
+ * @return          the data size in bytes.
+ */
+ktx_uint64_t ktxTexture2_calcDataSizeTexture(ktxTexture2* This) {
+    return ktxTexture2_calcDataSizeLevels(This, This->numLevels);
 }
 
 /**

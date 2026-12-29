@@ -365,7 +365,7 @@ bool compare(Texture& lhs, Texture& rhs, float tolerance) {
         return true;
 
     for (uint32_t levelIndex = 0; levelIndex < lhs->numLevels; ++levelIndex) {
-        const auto imageSize = ktxTexture_GetImageSize(ktxTexture(lhs.handle.get()), levelIndex);
+        const auto imageSize = ktxTexture2_GetImageSize(lhs.handle.get(), levelIndex);
         const auto imageWidth = std::max(1u, lhs->baseWidth >> levelIndex);
         const auto imageHeight = std::max(1u, lhs->baseHeight >> levelIndex);
         const auto imageDepth = std::max(1u, lhs->baseDepth >> levelIndex);

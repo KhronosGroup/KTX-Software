@@ -949,7 +949,7 @@ supercompressionIterCallback(int miplevel, int face,
 TEST(ktxTexture2_IterateLoadLevelFacesZLIB, IterateImage) {
     ktxTexture_unique_ptr texture_raii{nullptr, ktxTexture_Deleter};
     ktxTexture2* texture = nullptr;
-    KTX_error_code result;
+    ktx_error_code_e result;
     ktxTextureCreateInfo createInfo;
     ktx_uint8_t pixel = 7;
 
@@ -971,8 +971,7 @@ TEST(ktxTexture2_IterateLoadLevelFacesZLIB, IterateImage) {
     texture_raii.reset(ktxTexture(texture));
     ASSERT_EQ(result, KTX_SUCCESS) << "ktxTexture2_Create failed: "
                                    << ktxErrorString(result);
-    result = ktxTexture_SetImageFromMemory(ktxTexture(texture), 0, 0, 0,
-                                           &pixel, 1);
+    result = ktxTexture2_SetImageFromMemory(texture, 0, 0, 0, &pixel, 1);
     ASSERT_EQ(result, KTX_SUCCESS);
     result = ktxTexture2_DeflateZLIB(texture, 9);
     ASSERT_EQ(result, KTX_SUCCESS);
@@ -1021,7 +1020,7 @@ TEST(ktxTexture2_IterateLoadLevelFacesZLIB, IterateImage) {
 TEST(ktxTexture2_IterateLoadLevelFacesZstd, IterateImage) {
     ktxTexture_unique_ptr texture_raii{nullptr, ktxTexture_Deleter};
     ktxTexture2* texture = nullptr;
-    KTX_error_code result;
+    ktx_error_code_e result;
     ktxTextureCreateInfo createInfo;
     ktx_uint8_t pixel = 7;
 
@@ -1043,8 +1042,7 @@ TEST(ktxTexture2_IterateLoadLevelFacesZstd, IterateImage) {
     texture_raii.reset(ktxTexture(texture));
     ASSERT_EQ(result, KTX_SUCCESS) << "ktxTexture2_Create failed: "
                                    << ktxErrorString(result);
-    result = ktxTexture_SetImageFromMemory(ktxTexture(texture), 0, 0, 0,
-                                           &pixel, 1);
+    result = ktxTexture2_SetImageFromMemory(texture, 0, 0, 0, &pixel, 1);
     ASSERT_EQ(result, KTX_SUCCESS);
     result = ktxTexture2_DeflateZstd(texture, 3);
     ASSERT_EQ(result, KTX_SUCCESS);

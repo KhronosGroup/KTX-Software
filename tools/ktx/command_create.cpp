@@ -1602,12 +1602,12 @@ void CommandCreate::executeCreate() {
 
             const auto rawData = readRawFile(inputFilepath);
 
-            const auto expectedFileSize = ktxTexture_GetImageSize(texture, levelIndex);
+            const auto expectedFileSize = ktxTexture2_GetImageSize(texture, levelIndex);
             if (rawData.size() != expectedFileSize)
                 fatal(rc::INVALID_FILE, "Raw input file \"{}\" with {} bytes for level {} does not match the expected size of {} bytes.",
                         fmtInFile(inputFilepath), rawData.size(), levelIndex, expectedFileSize);
 
-            const auto ret = ktxTexture_SetImageFromMemory(
+            const auto ret = ktxTexture2_SetImageFromMemory(
                     texture,
                     levelIndex,
                     layerIndex,
@@ -1982,7 +1982,7 @@ void CommandCreate::executeCreate() {
 
             const auto imageData = convert(image, options.vkFormat, *inputImageFile);
 
-            const auto ret = ktxTexture_SetImageFromMemory(
+            const auto ret = ktxTexture2_SetImageFromMemory(
                     texture,
                     levelIndex,
                     layerIndex,
@@ -2757,7 +2757,7 @@ void CommandCreate::generateMipLevels(KTXTexture2& texture, std::unique_ptr<Imag
 
         const auto imageData = convert(levelImage, options.vkFormat, inputFile, true);
 
-        const auto ret = ktxTexture_SetImageFromMemory(
+        const auto ret = ktxTexture2_SetImageFromMemory(
                 texture,
                 mipLevelIndex,
                 layerIndex,

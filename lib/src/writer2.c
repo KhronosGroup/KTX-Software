@@ -237,11 +237,11 @@ ktxTexture2_setImageFromStream(ktxTexture2* This, ktx_uint32_t level,
         }
         imageByteLength = ktxTexture_calcLevelSize(ktxTexture(This), level, KTX_FORMAT_VERSION_TWO);
     } else {
-        result = ktxTexture_GetImageOffset(ktxTexture(This), level, layer, faceSlice, &imageByteOffset);
+        result = ktxTexture2_GetImageOffset(This, level, layer, faceSlice, &imageByteOffset);
         if (result != KTX_SUCCESS) {
             return result;
         }
-        imageByteLength = ktxTexture_GetImageSize(ktxTexture(This), level);
+        imageByteLength = ktxTexture2_GetImageSize(This, level);
     }
 
     if (srcSize != imageByteLength)

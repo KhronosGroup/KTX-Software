@@ -91,7 +91,7 @@ ktxTexture1_setImageFromStream(ktxTexture1* This, ktx_uint32_t level,
     ktxTexture_GetImageOffset(ktxTexture(This), level, layer, faceSlice, &imageOffset);
 
     if (This->isCompressed) {
-        packedBytes = ktxTexture_GetImageSize(ktxTexture(This), level);
+        packedBytes = ktxTexture1_GetImageSize(This, level);
         rowPadding = 0;
         // These 2 are not used when rowPadding == 0. Quiets compiler warning.
         packedRowBytes = 0;
@@ -332,7 +332,7 @@ ktxTexture1_WriteToStream(ktxTexture1* This, ktxStream* dststr)
         faceLodSize = (ktx_uint32_t)ktxTexture_doCalcFaceLodSize(ktxTexture(This),
                                                     level,
                                                     KTX_FORMAT_VERSION_ONE);
-        imageSize = ktxTexture_GetImageSize(ktxTexture(This), level);
+        imageSize = ktxTexture1_GetImageSize(This, level);
         levelDepth = MAX(1, This->baseDepth >> level);
         if (This->isCubemap && !This->isArray)
             numImages = This->numFaces;
@@ -745,9 +745,7 @@ ktxTexture1_WriteKTX2ToStream(ktxTexture1* This, ktxStream* dststr)
             ktxTexture_rowInfo(ktxTexture(This), level, &numRows, &rowBytes,
                                &rowPadding);
         }
-        srcLevelOffset = (ktx_uint32_t)ktxTexture_calcLevelOffset(
-                                                    ktxTexture(This),
-                                                    level);
+        srcLevelOffset = (ktx_uint32_t)ktxTexture1_calcLevelOffset(This, level);
         srcOffset = srcLevelOffset;
         for (layer = 0; layer < This->numLayers; layer++) {
             ktx_uint32_t faceSlice;
