@@ -322,17 +322,19 @@ void expectThrowsContaining(Fn&& fn, std::string_view expectedSubstr) {
     }
 }
 
-FormatDescriptor makeFloatFormat(uint32_t channels, uint32_t bits) {
+FormatDescriptor makeFloatFormat(uint32_t channels, uint32_t bits,
+                                 khr_df_model_e model = KHR_DF_MODEL_RGBSDA) {
     return FormatDescriptor(
         channels, bits,
         static_cast<khr_df_sample_datatype_qualifiers_e>(
             KHR_DF_SAMPLE_DATATYPE_SIGNED | KHR_DF_SAMPLE_DATATYPE_FLOAT),
-        KHR_DF_TRANSFER_LINEAR, KHR_DF_PRIMARIES_BT709, KHR_DF_MODEL_RGBSDA);
+        KHR_DF_TRANSFER_LINEAR, KHR_DF_PRIMARIES_BT709, model);
 }
 
-FormatDescriptor makeUintFormat(uint32_t channels) {
+FormatDescriptor makeUintFormat(uint32_t channels,
+                                khr_df_model_e model = KHR_DF_MODEL_RGBSDA) {
     return FormatDescriptor(channels, 32, static_cast<khr_df_sample_datatype_qualifiers_e>(0),
-                            KHR_DF_TRANSFER_LINEAR, KHR_DF_PRIMARIES_BT709, KHR_DF_MODEL_RGBSDA);
+                            KHR_DF_TRANSFER_LINEAR, KHR_DF_PRIMARIES_BT709, model);
 }
 
 TEST(ExrInputTest, UnrecognizedChannelsOnlyThrows) {
@@ -375,7 +377,7 @@ TEST(ExrInputTest, UnrecognizedChannelsOnlyThrows) {
     }
 }
 
-TEST(ExrInputTest, LuminanceChromaAndLuminanceAlphaThrow) {
+TEST(ExrInputTest, LuminanceChromaThrows) {
     const std::vector<float> pixels = {0.25f, 0.5f, 0.75f, 1.0f};
 
     // Luminance/Chroma ("BY", "RY", "Y")
@@ -398,14 +400,172 @@ TEST(ExrInputTest, LuminanceChromaAndLuminanceAlphaThrow) {
         }));
         expectThrowsContaining([&] { ImageInput::open(file.path()); }, "Luminance/chroma");
     }
+}
 
-    // Luminance-Alpha ("A", "Y") is unsupported and must not silently drop "Y".
+TEST(ExrInputTest, LuminanceAlphaScanlineFloat) {
+    const std::vector<float> yValues = {0.25f, 0.5f, 1.5f, 4.0f};
+    const std::vector<float> aValues = {0.0f, 0.25f, 0.75f, 1.0f};
+    const TempExrFile file(buildScanlineExr(2, 2, {
+        {"A", TINYEXR_PIXELTYPE_FLOAT, packValues(aValues)},
+        {"Y", TINYEXR_PIXELTYPE_FLOAT, packValues(yValues)},
+    }));
+
+    std::vector<std::string> warnings;
+    const auto warnCb = [&](const std::string& w) { warnings.push_back(w); };
+
+    // Default (2-channel YUVSDA) read -> [Y, A]
     {
+        auto in = ImageInput::open(file.path(), nullptr, warnCb);
+        ASSERT_NE(in, nullptr);
+        EXPECT_TRUE(warnings.empty());
+        EXPECT_EQ(in->formatType(), ImageInputFormatType::exr_float);
+        EXPECT_EQ(in->spec().format().channelCount(), 2u);
+        EXPECT_EQ(in->spec().format().model(), KHR_DF_MODEL_YUVSDA);
+        EXPECT_EQ(in->spec().format().samples[1].channelId, KHR_DF_CHANNEL_YUVSDA_ALPHA);
+        EXPECT_EQ(in->spec().format().largestChannelBitLength(), 32u);
+
+        std::vector<float> out(4u * 2u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_FLOAT_EQ(out[p * 2 + 0], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 2 + 1], aValues[p]);
+        }
+    }
+
+    // 1-channel -> [Y]
+    {
+        auto in = ImageInput::open(file.path(), nullptr, warnCb);
+        std::vector<float> out(4u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float), 0, 0, makeFloatFormat(1, 32));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_FLOAT_EQ(out[p], yValues[p]);
+        }
+    }
+
+    // 2-channel -> [Y, A]
+    {
+        auto in = ImageInput::open(file.path(), nullptr, warnCb);
+        std::vector<float> out(4u * 2u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float), 0, 0, makeFloatFormat(2, 32));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_FLOAT_EQ(out[p * 2 + 0], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 2 + 1], aValues[p]);
+        }
+    }
+
+    // 3-channel -> [Y, Y, Y]
+    {
+        auto in = ImageInput::open(file.path(), nullptr, warnCb);
+        std::vector<float> out(4u * 3u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float), 0, 0, makeFloatFormat(3, 32));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_FLOAT_EQ(out[p * 3 + 0], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 3 + 1], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 3 + 2], yValues[p]);
+        }
+    }
+
+    // 4-channel (ktx create path) -> [Y, Y, Y, A]
+    {
+        auto in = ImageInput::open(file.path(), nullptr, warnCb);
+        std::vector<float> out(4u * 4u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float), 0, 0, makeFloatFormat(4, 32));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_FLOAT_EQ(out[p * 4 + 0], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 1], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 2], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 3], aValues[p]);
+        }
+    }
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(ExrInputTest, LuminanceAlphaHalfUintAndTiled) {
+    // Scanline HALF -> RGBA32F (ktx create path) + LA16F
+    {
+        const std::vector<float> yValues = {0.5f, 1.0f, 2.0f, 8.0f};
+        const std::vector<float> aValues = {0.25f, 0.5f, 0.75f, 1.0f};
         const TempExrFile file(buildScanlineExr(2, 2, {
-            {"A", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
-            {"Y", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"A", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(aValues)},
+            {"Y", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(yValues)},
         }));
-        expectThrowsContaining([&] { ImageInput::open(file.path()); }, "Luminance-alpha");
+
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().channelCount(), 2u);
+        EXPECT_EQ(in->spec().format().model(), KHR_DF_MODEL_YUVSDA);
+        EXPECT_EQ(in->spec().format().largestChannelBitLength(), 16u);
+
+        std::vector<float> out(4u * 4u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float), 0, 0, makeFloatFormat(4, 32));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_FLOAT_EQ(out[p * 4 + 0], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 1], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 2], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 3], aValues[p]);
+        }
+    }
+
+    // Scanline UINT -> 2-ch and 4-ch UINT
+    {
+        const std::vector<uint32_t> yValues = {1u, 10u, 100u, 1000u};
+        const std::vector<uint32_t> aValues = {2u, 20u, 200u, 2000u};
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"A", TINYEXR_PIXELTYPE_UINT, packValues(aValues)},
+            {"Y", TINYEXR_PIXELTYPE_UINT, packValues(yValues)},
+        }));
+
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->formatType(), ImageInputFormatType::exr_uint);
+        EXPECT_EQ(in->spec().format().channelCount(), 2u);
+        EXPECT_EQ(in->spec().format().model(), KHR_DF_MODEL_YUVSDA);
+
+        std::vector<uint32_t> out2(4u * 2u, 9999u);
+        in->readImage(out2.data(), out2.size() * sizeof(uint32_t));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_EQ(out2[p * 2 + 0], yValues[p]);
+            EXPECT_EQ(out2[p * 2 + 1], aValues[p]);
+        }
+    }
+
+    // Tiled HALF with edge tiles (5x3 with 4x4 tiles) + extra ignored FLOAT Z channel
+    {
+        constexpr uint32_t width = 5;
+        constexpr uint32_t height = 3;
+        const size_t pixelCount = static_cast<size_t>(width) * height;
+        std::vector<float> yValues(pixelCount);
+        std::vector<float> aValues(pixelCount);
+        std::vector<float> zValues(pixelCount, 99.0f);
+        for (size_t i = 0; i < pixelCount; ++i) {
+            yValues[i] = static_cast<float>(i + 1) * 0.25f;
+            aValues[i] = static_cast<float>(i % 4) * 0.25f;
+        }
+
+        const TempExrFile file(buildTiledExr(width, height, 4, 4, {
+            {"A", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(aValues)},
+            {"Y", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(yValues)},
+            {"Z", TINYEXR_PIXELTYPE_FLOAT, packValues(zValues)},
+        }));
+
+        std::vector<std::string> warnings;
+        auto in = ImageInput::open(
+            file.path(), nullptr, [&](const std::string& w) { warnings.push_back(w); });
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().channelCount(), 2u);
+        EXPECT_EQ(in->spec().format().model(), KHR_DF_MODEL_YUVSDA);
+        EXPECT_EQ(in->spec().format().largestChannelBitLength(), 16u);
+        ASSERT_EQ(warnings.size(), 1u);
+        EXPECT_NE(warnings[0].find("\"Z\""), std::string::npos);
+
+        std::vector<float> out(pixelCount * 4u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float), 0, 0, makeFloatFormat(4, 32));
+        for (size_t p = 0; p < pixelCount; ++p) {
+            EXPECT_FLOAT_EQ(out[p * 4 + 0], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 1], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 2], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 4 + 3], aValues[p]);
+        }
     }
 }
 
@@ -447,6 +607,18 @@ TEST(ExrInputTest, SingleChannelYScanlineFloat) {
                 EXPECT_FLOAT_EQ(out[p * targetCh + c], expected)
                     << "targetCh=" << targetCh << " p=" << p << " c=" << c;
             }
+        }
+    }
+    // 2-channel YUVSDA (luminance-alpha) read of single-channel Y -> [Y, 1.0]
+    {
+        auto in = ImageInput::open(file.path(), nullptr, warnCb);
+        ASSERT_NE(in, nullptr);
+        std::vector<float> out(4u * 2u, -1.0f);
+        in->readImage(out.data(), out.size() * sizeof(float), 0, 0,
+                      makeFloatFormat(2, 32, KHR_DF_MODEL_YUVSDA));
+        for (size_t p = 0; p < 4; ++p) {
+            EXPECT_FLOAT_EQ(out[p * 2 + 0], yValues[p]);
+            EXPECT_FLOAT_EQ(out[p * 2 + 1], 1.0f);
         }
     }
 }

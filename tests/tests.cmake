@@ -70,7 +70,6 @@ add_subdirectory(transcodetests)
 
 add_executable( unittests
     "${PROJECT_SOURCE_DIR}/external/dfdutils/dfd2vk.c"
-    unittests/image_unittests.cc
     unittests/test_fragment_uri.cc
     unittests/test_string_to_vkformat.cc
     unittests/unittests.cc
@@ -89,7 +88,6 @@ PRIVATE
     $<TARGET_PROPERTY:ktx,INCLUDE_DIRECTORIES>
     ${PROJECT_SOURCE_DIR}/lib/src
     ${PROJECT_SOURCE_DIR}/tools
-    ${PROJECT_SOURCE_DIR}/tools/imageio
     loadtests/common
 )
 
@@ -149,6 +147,7 @@ gtest_discover_tests(unittests
 if(TARGET imageio)
     add_executable( imageiotests
         unittests/exr_unittests.cc
+        unittests/image_unittests.cc
         tests.cmake
     )
     set_test_properties(imageiotests)

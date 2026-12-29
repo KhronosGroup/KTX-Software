@@ -70,6 +70,7 @@ private:
     EXRHeader header;
     EXRImage image;
     std::array<std::optional<uint32_t>, 4> channels{};
+    bool isLuminance = false;
     int ec = 0;
     const char* err = nullptr;
 };
@@ -115,64 +116,78 @@ void ExrInput::open(ImageSpec& newspec) {
     if (ec != TINYEXR_SUCCESS)
         throw std::runtime_error(fmt::format("EXR header decode error: {} - {}.", ec, err));
 
-    // Classify channels: support standard RGBA subsets and single-channel "Y" (greyscale).
+    // Classify channels: support standard RGBA subsets, single-channel "Y" (greyscale),
+    // and luminance-alpha ("Y", "A").
     channels = {};
+    isLuminance = false;
     uint32_t recognizedChannelCount = 0;
     khr_df_model_e colorModel = KHR_DF_MODEL_RGBSDA;
     std::vector<uint32_t> recognizedSourceChannels;
 
-    const bool isSingleChannelY =
-        header.num_channels == 1 && std::strcmp(header.channels[0].name, "Y") == 0;
-    if (isSingleChannelY) {
-        // Single-channel "Y" EXR is a greyscale luminance image. Replicate Y across RGB
-        // when expanding to multi-channel targets, leaving alpha at its default (1.0).
-        channels = {0u, 0u, 0u, std::nullopt};
-        recognizedChannelCount = 1;
-        colorModel = KHR_DF_MODEL_YUVSDA;
-        recognizedSourceChannels.push_back(0u);
-    } else {
-        bool hasY = false;
-        bool hasRY = false;
-        bool hasBY = false;
-        std::vector<const char*> unrecognizedNames;
+    std::optional<uint32_t> yChannel;
+    bool hasX = false;
+    bool hasRY = false;
+    bool hasBY = false;
+    std::vector<const char*> unrecognizedNames;
 
-        for (int i = 0; i < header.num_channels; ++i) {
-            const char* channelName = header.channels[i].name;
-            const auto idx = static_cast<uint32_t>(i);
-            if (std::strcmp(channelName, "R") == 0) {
-                channels[0] = idx;
-            } else if (std::strcmp(channelName, "G") == 0) {
-                channels[1] = idx;
-            } else if (std::strcmp(channelName, "B") == 0) {
-                channels[2] = idx;
-            } else if (std::strcmp(channelName, "A") == 0) {
-                channels[3] = idx;
-            } else {
-                if (std::strcmp(channelName, "Y") == 0) {
-                    hasY = true;
-                } else if (std::strcmp(channelName, "RY") == 0) {
-                    hasRY = true;
-                } else if (std::strcmp(channelName, "BY") == 0) {
-                    hasBY = true;
-                }
-                unrecognizedNames.push_back(channelName);
+    for (int i = 0; i < header.num_channels; ++i) {
+        const char* channelName = header.channels[i].name;
+        const auto idx = static_cast<uint32_t>(i);
+        if (std::strcmp(channelName, "R") == 0) {
+            channels[0] = idx;
+        } else if (std::strcmp(channelName, "G") == 0) {
+            channels[1] = idx;
+        } else if (std::strcmp(channelName, "B") == 0) {
+            channels[2] = idx;
+        } else if (std::strcmp(channelName, "A") == 0) {
+            channels[3] = idx;
+        } else {
+            if (std::strcmp(channelName, "Y") == 0) {
+                yChannel = idx;
+            } else if (std::strcmp(channelName, "X") == 0) {
+                hasX = true;
+            } else if (std::strcmp(channelName, "RY") == 0) {
+                hasRY = true;
+            } else if (std::strcmp(channelName, "BY") == 0) {
+                hasBY = true;
             }
-            // TODO: check for "AR", "AG", "AB" and make texture with pre-multiplied alpha
-            // provided there is also an A channel? Or reject?
+            // Note: OpenEXR "AR", "AG", "AB" represent per-channel (colored) opacity
+            // rather than premultiplied RGB color channels and cannot be represented as
+            // a single scalar alpha channel in KTX2.
+            unrecognizedNames.push_back(channelName);
         }
+    }
 
-        const bool hasRGB =
-            channels[0].has_value() || channels[1].has_value() || channels[2].has_value();
-        if (hasY && (hasRY || hasBY) && !hasRGB) {
-            throw std::runtime_error(
-                "EXR load error: Luminance/chroma (Y, RY, BY) images are not supported.");
+    const bool hasRGB =
+        channels[0].has_value() || channels[1].has_value() || channels[2].has_value();
+    if (yChannel.has_value() && (hasRY || hasBY) && !hasRGB) {
+        throw std::runtime_error(
+            "EXR load error: Luminance/chroma (Y, RY, BY) images are not supported.");
+    }
+
+    const bool isSingleChannelY = header.num_channels == 1 && yChannel.has_value();
+    const bool isLuminanceAlpha =
+        yChannel.has_value() && channels[3].has_value() && !hasRGB && !hasX;
+
+    if (isSingleChannelY || isLuminanceAlpha) {
+        // Luminance ("Y") or luminance-alpha ("Y", "A") greyscale EXR image. Replicate Y
+        // across RGB when expanding to 3/4-channel targets, preserving A (or default 1.0).
+        isLuminance = true;
+        colorModel = KHR_DF_MODEL_YUVSDA;
+        channels = {*yChannel, *yChannel, *yChannel, channels[3]};
+        recognizedSourceChannels.push_back(*yChannel);
+        if (channels[3].has_value()) {
+            recognizedSourceChannels.push_back(*channels[3]);
         }
+        recognizedChannelCount = static_cast<uint32_t>(recognizedSourceChannels.size());
 
-        if (hasY && channels[3].has_value() && !hasRGB) {
-            throw std::runtime_error(
-                "EXR load error: Luminance-alpha (Y, A) images are not supported.");
+        for (const char* channelName : unrecognizedNames) {
+            if (std::strcmp(channelName, "Y") != 0) {
+                warning(fmt::format("EXR load warning: Unrecognized channel \"{}\" is ignored.",
+                                    channelName));
+            }
         }
-
+    } else {
         for (const auto& ch : channels) {
             if (ch.has_value()) {
                 ++recognizedChannelCount;
@@ -183,7 +198,7 @@ void ExrInput::open(ImageSpec& newspec) {
         if (recognizedChannelCount == 0) {
             throw std::runtime_error(
                 "EXR load error: File contains no recognized channels "
-                "(expected R, G, B, A or single-channel Y).");
+                "(expected R, G, B, A, Y, or Y and A).");
         }
 
         for (const char* channelName : unrecognizedNames) {
@@ -328,6 +343,8 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
                     "Requested format conversion from the input type is not supported."));
             }
         } else {
+            // Preserve the native pixel type of unrecognized/ignored channels so TinyEXR
+            // does not reject or fail trying to convert them to requestedType.
             header.requested_pixel_types[i] = header.pixel_types[i];
         }
     }
@@ -376,6 +393,17 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
         throw std::runtime_error(fmt::format("EXR load error: "
                 "Provided target buffer size is {} does not match the expected value: {}.", bufferByteCount, expectedBufferByteCount));
 
+    // Map each target output slot [0..numTargetChannels) to a source EXR channel or
+    // defaultColor slot ({0, 0, 0, 1}, where slot 3 supplies 1.0 for missing alpha).
+    std::array<std::optional<uint32_t>, 4> outputChannels = channels;
+    std::array<uint32_t, 4> defaultChannelIndex = {0u, 1u, 2u, 3u};
+    if (isLuminance && numTargetChannels == 2 &&
+        (channels[3].has_value() || targetFormat.model() == KHR_DF_MODEL_YUVSDA)) {
+        // Two-channel luminance-alpha target: output [Y, A] (or [Y, 1.0] if no A channel).
+        outputChannels[1] = channels[3];
+        defaultChannelIndex[1] = 3u;
+    }
+
     // Copy tiled data
     const auto copyTiledData = [&](unsigned char* ptr, uint32_t dataSize, const void* defaultColor) {
         const auto sourcePtr = [&](uint32_t channel, uint32_t tile, uint32_t tx, uint32_t ty) {
@@ -390,10 +418,10 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
                     auto* targetPixel = ptr + (y * width * numTargetChannels + x * numTargetChannels) * dataSize;
                     assert(targetPixel < ptr + bufferByteCount && "outputBuffer overrun loading tiled .exr");
                     for (uint32_t c = 0; c < numTargetChannels; ++c) {
-                        if (channels[c].has_value()) {
-                            std::memcpy(targetPixel + c * dataSize, sourcePtr(*channels[c], tile, tx, ty), dataSize);
+                        if (outputChannels[c].has_value()) {
+                            std::memcpy(targetPixel + c * dataSize, sourcePtr(*outputChannels[c], tile, tx, ty), dataSize);
                         } else {
-                            std::memcpy(targetPixel + c * dataSize, static_cast<const uint8_t*>(defaultColor) + c * dataSize, dataSize);
+                            std::memcpy(targetPixel + c * dataSize, static_cast<const uint8_t*>(defaultColor) + defaultChannelIndex[c] * dataSize, dataSize);
                         }
                     }
                 }
@@ -412,10 +440,10 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
                 auto* targetPixel = ptr + (y * width * numTargetChannels + x * numTargetChannels) * dataSize;
                 assert(targetPixel < ptr + bufferByteCount && "outputBuffer overrun loading scanline .exr");
                 for (uint32_t c = 0; c < numTargetChannels; ++c) {
-                    if (channels[c].has_value()) {
-                        std::memcpy(targetPixel + c * dataSize, sourcePtr(*channels[c], x, y), dataSize);
+                    if (outputChannels[c].has_value()) {
+                        std::memcpy(targetPixel + c * dataSize, sourcePtr(*outputChannels[c], x, y), dataSize);
                     } else {
-                        std::memcpy(targetPixel + c * dataSize, static_cast<const uint8_t*>(defaultColor) + c * dataSize, dataSize);
+                        std::memcpy(targetPixel + c * dataSize, static_cast<const uint8_t*>(defaultColor) + defaultChannelIndex[c] * dataSize, dataSize);
                     }
                 }
             }
