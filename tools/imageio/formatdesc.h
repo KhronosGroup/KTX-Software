@@ -561,6 +561,9 @@ struct FormatDescriptor {
     void setPrimaries(khr_df_primaries_e p) {
         basic.colorPrimaries = p;
     }
+    void setFlags(khr_df_flags_e f) {
+        basic.dataFlags = f;
+    }
     void setTransfer(khr_df_transfer_e t) {
         khr_df_transfer_e oldOetf = transfer();
         basic.transferFunction = t;

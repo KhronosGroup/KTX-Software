@@ -128,6 +128,7 @@ void ExrInput::open(ImageSpec& newspec) {
     bool hasX = false;
     bool hasRY = false;
     bool hasBY = false;
+    bool hasColoredAlpha = false;
     std::vector<const char*> unrecognizedNames;
 
     for (int i = 0; i < header.num_channels; ++i) {
@@ -150,12 +151,18 @@ void ExrInput::open(ImageSpec& newspec) {
                 hasRY = true;
             } else if (std::strcmp(channelName, "BY") == 0) {
                 hasBY = true;
+            } else if (std::strcmp(channelName, "AR") == 0 ||
+                       std::strcmp(channelName, "AG") == 0 ||
+                       std::strcmp(channelName, "AB") == 0) {
+                hasColoredAlpha = true;
             }
-            // Note: OpenEXR "AR", "AG", "AB" represent per-channel (colored) opacity
-            // rather than premultiplied RGB color channels and cannot be represented as
-            // a single scalar alpha channel in KTX2.
             unrecognizedNames.push_back(channelName);
         }
+    }
+
+    if (hasColoredAlpha) {
+        throw std::runtime_error(
+            "EXR load error: Per-channel alpha (AR, AG, AB) images are not supported.");
     }
 
     const bool hasRGB =
@@ -263,6 +270,15 @@ void ExrInput::open(ImageSpec& newspec) {
         }
     }
 
+    // Per the OpenEXR specification, floating-point color channels (R, G, B or Y) are
+    // stored premultiplied by alpha when an A channel is present.
+    const bool hasAlpha = channels[3].has_value();
+    const bool hasColor = hasRGB || isLuminance;
+    const khr_df_flags_e alphaFlag =
+        (hasAlpha && hasColor && formatType == ImageInputFormatType::exr_float)
+            ? KHR_DF_FLAG_ALPHA_PREMULTIPLIED
+            : KHR_DF_FLAG_ALPHA_STRAIGHT;
+
     images.emplace_back(ImageSpec(
                             width,
                             height,
@@ -274,7 +290,8 @@ void ExrInput::open(ImageSpec& newspec) {
                             static_cast<khr_df_sample_datatype_qualifiers_e>(qualifiers),
                             KHR_DF_TRANSFER_LINEAR,
                             colorPrimaries,
-                            colorModel),
+                            colorModel,
+                            alphaFlag),
                         formatType);
 
     newspec = spec();

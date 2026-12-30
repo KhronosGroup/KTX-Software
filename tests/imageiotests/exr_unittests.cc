@@ -811,6 +811,130 @@ TEST(ExrInputTest, RgbaWithExtraUnrecognizedChannelsWarnsAndLoadsRgba) {
     }
 }
 
+TEST(ExrInputTest, ColoredAlphaThrows) {
+    const std::vector<float> pixels = {0.25f, 0.5f, 0.75f, 1.0f};
+
+    // Per-channel colored alpha alongside RGB ("AB", "AG", "AR", "B", "G", "R")
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"AB", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"AG", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"AR", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"B", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"G", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"R", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+        }));
+        expectThrowsContaining([&] { ImageInput::open(file.path()); }, "Per-channel alpha");
+    }
+
+    // Per-channel colored alpha only ("AB", "AG", "AR")
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"AB", TINYEXR_PIXELTYPE_FLOAT, packValues(pixels)},
+            {"AG", TINYEXR_PIXELTYPE_FLOAT, packValues(pixels)},
+            {"AR", TINYEXR_PIXELTYPE_FLOAT, packValues(pixels)},
+        }));
+        expectThrowsContaining([&] { ImageInput::open(file.path()); }, "Per-channel alpha");
+    }
+
+    // Per-channel colored alpha even when scalar A is also present
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"A", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"AR", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"B", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"G", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"R", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+        }));
+        expectThrowsContaining([&] { ImageInput::open(file.path()); }, "Per-channel alpha");
+    }
+
+    // Per-channel colored alpha with luminance Y
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"AB", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"AG", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"AR", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"Y", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+        }));
+        expectThrowsContaining([&] { ImageInput::open(file.path()); }, "Per-channel alpha");
+    }
+}
+
+TEST(ExrInputTest, PremultipliedAlphaFlag) {
+    const std::vector<float> pixels = {0.25f, 0.5f, 0.75f, 1.0f};
+    const std::vector<uint32_t> uintPixels = {1u, 2u, 3u, 4u};
+
+    // Floating-point RGBA -> premultiplied
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"A", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"B", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"G", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"R", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+        }));
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().flags(), KHR_DF_FLAG_ALPHA_PREMULTIPLIED);
+    }
+
+    // Floating-point Y+A -> premultiplied
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"A", TINYEXR_PIXELTYPE_FLOAT, packValues(pixels)},
+            {"Y", TINYEXR_PIXELTYPE_FLOAT, packValues(pixels)},
+        }));
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().flags(), KHR_DF_FLAG_ALPHA_PREMULTIPLIED);
+    }
+
+    // RGB without alpha -> straight
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"B", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"G", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+            {"R", TINYEXR_PIXELTYPE_HALF, packHalfsFromFloats(pixels)},
+        }));
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().flags(), KHR_DF_FLAG_ALPHA_STRAIGHT);
+    }
+
+    // Single-channel Y without alpha -> straight
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"Y", TINYEXR_PIXELTYPE_FLOAT, packValues(pixels)},
+        }));
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().flags(), KHR_DF_FLAG_ALPHA_STRAIGHT);
+    }
+
+    // Alpha-only without color channels -> straight
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"A", TINYEXR_PIXELTYPE_FLOAT, packValues(pixels)},
+        }));
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().flags(), KHR_DF_FLAG_ALPHA_STRAIGHT);
+    }
+
+    // Discrete UINT RGBA -> straight (UINT channels are integer IDs, not premultiplied radiance)
+    {
+        const TempExrFile file(buildScanlineExr(2, 2, {
+            {"A", TINYEXR_PIXELTYPE_UINT, packValues(uintPixels)},
+            {"B", TINYEXR_PIXELTYPE_UINT, packValues(uintPixels)},
+            {"G", TINYEXR_PIXELTYPE_UINT, packValues(uintPixels)},
+            {"R", TINYEXR_PIXELTYPE_UINT, packValues(uintPixels)},
+        }));
+        auto in = ImageInput::open(file.path());
+        ASSERT_NE(in, nullptr);
+        EXPECT_EQ(in->spec().format().flags(), KHR_DF_FLAG_ALPHA_STRAIGHT);
+    }
+}
+
 TEST(ExrInputTest, TargetChannelCountExceedingFourThrows) {
     const std::vector<float> rValues = {0.25f, 0.5f, 0.75f, 1.0f};
     const TempExrFile file(

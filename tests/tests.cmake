@@ -146,8 +146,8 @@ gtest_discover_tests(unittests
 
 if(TARGET imageio)
     add_executable( imageiotests
-        unittests/exr_unittests.cc
-        unittests/image_unittests.cc
+        imageiotests/exr_unittests.cc
+        imageiotests/image_unittests.cc
         tests.cmake
     )
     set_test_properties(imageiotests)
