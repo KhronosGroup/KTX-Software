@@ -57,18 +57,32 @@ VulkanLoadTests::initialize(Args& args)
     if (!VulkanAppSDL::initialize(args))
         return false;
 
+    fileWithOpts file;
+    // To pass options with values to a test app, the form opt=val must be used,
+    // otherwise this would would need to know about all such options.
     for (auto it = args.begin() + 1; it != args.end(); it++) {
         if (it->substr(0, 2).compare("--") == 0) {
-            std::stringstream message;
-            message << "Unknown option, " << *it << ", specified";
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                szName, message.str().c_str(), NULL);
-            return false;
+            file.options.push_back(*it);
+        } else {
+            file.name = *it;
+            this->infiles.push_back(file);
+            file.clear();
         }
-        infiles.push_back(*it);
     }
-    if (infiles.size() > 0) {
-        sampleIndex.setNumSamples((uint32_t)infiles.size());
+    if (file.name.empty() && file.options.size() > 0) {
+        std::stringstream message;
+        message << "Unknown option";
+        message << (file.options.size() == 1 ? ", " : "s, ");
+        for (auto it = file.options.begin(); it != file.options.end(); it++) {
+            message << *it << ", ";
+        }
+        message << "specified";
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+            szName, message.str().c_str(), NULL);
+        return false;
+    }
+    if (this->infiles.size() > 0) {
+        sampleIndex.setNumSamples((uint32_t)this->infiles.size());
     }
     // Launch the first sample.
     invokeSample(Direction::eForward);
@@ -112,17 +126,17 @@ VulkanLoadTests::doEvent(SDL_Event* event)
         // a BEGIN, COMPLETE sequence per file. Only clear infiles after a
         // suitable pause between COMPLETE and BEGIN.
         if (event->drop.timestamp - dropCompleteTime > 500) {
-            infiles.clear();
+            this->infiles.clear();
         }
         break;
       case SDL_EVENT_DROP_FILE:
-        infiles.push_back(event->drop.data);
+        this->infiles.push_back(fileWithOpts(event->drop.data));
         break;
       case SDL_EVENT_DROP_COMPLETE:
-        if (!infiles.empty()) {
+        if (!this->infiles.empty()) {
             // Guard against the drop being text.
             dropCompleteTime = event->drop.timestamp;
-            sampleIndex.setNumSamples((uint32_t)infiles.size());
+            sampleIndex.setNumSamples((uint32_t)this->infiles.size());
             invokeSample(Direction::eForward);
         }
         break;
@@ -223,10 +237,10 @@ VulkanLoadTests::invokeSample(Direction dir)
     std::string fileTitle;
     for (;;) {
         try {
-            if (infiles.size() > 0) {
+            if (this->infiles.size() > 0) {
                 fileTitle = "Viewing file ";
-                fileTitle += infiles[sampleIndex];
-                pCurSample = showFile(infiles[sampleIndex]);
+                fileTitle += this->infiles[sampleIndex].name;
+                pCurSample = showFile(this->infiles[sampleIndex]);
             } else {
                 sampleInv = &siSamples[sampleIndex];
                 pCurSample = sampleInv->createSample(vkctx, w_width, w_height,
@@ -244,7 +258,7 @@ VulkanLoadTests::invokeSample(Direction dir)
                 const std::string& message = unsupportedTypeExceptions == 1 ?
                                        e.what() : manyFailMessage;
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                    infiles.size() > 0 ? fileTitle.c_str() : sampleInv->title,
+                    this->infiles.size() > 0 ? fileTitle.c_str() : sampleInv->title,
                     message.c_str(),
                     NULL);
                 exit(0);
@@ -259,7 +273,7 @@ VulkanLoadTests::invokeSample(Direction dir)
             const SDL_MessageBoxData messageboxdata = {
                 SDL_MESSAGEBOX_ERROR,                           // .flags
                 NULL,                                           // .window
-                infiles.size() > 0 ?
+                this->infiles.size() > 0 ?
                   fileTitle.c_str() : sampleInv->title,         // .title
                 e.what(),                                       // .message
                 SDL_arraysize(buttons),                         // .numbuttons
@@ -300,7 +314,7 @@ VulkanLoadTests::invokeSample(Direction dir)
             const SDL_MessageBoxData messageboxdata = {
                 SDL_MESSAGEBOX_ERROR,                               // .flags
                 NULL,                                               // .window
-                infiles.size() > 0 ?
+                this->infiles.size() > 0 ?
                  fileTitle.c_str() : sampleInv->title,              // .title
                 e.what(),                                           // .message
                 SDL_arraysize(buttons),                             // .numbuttons
@@ -322,7 +336,7 @@ VulkanLoadTests::invokeSample(Direction dir)
         }
     }
     prepared = true;
-    setAppTitle(pCurSample->customizeTitle(infiles.size() > 0 ?
+    setAppTitle(pCurSample->customizeTitle(this->infiles.size() > 0 ?
                                                             fileTitle.c_str()
                                                           : sampleInv->title));
 }
@@ -335,19 +349,29 @@ VulkanLoadTests::onFPSUpdate()
 }
 
 VulkanLoadTestSample*
-VulkanLoadTests::showFile(const std::string& filename)
+VulkanLoadTests::showFile(const fileWithOpts& file)
 {
     KTX_error_code ktxresult;
     ktxTexture* kTexture;
-    ktxresult = ktxTexture_CreateFromNamedFile(filename.c_str(),
+    ktxresult = ktxTexture_CreateFromNamedFile(file.name.c_str(),
                                         KTX_TEXTURE_CREATE_NO_FLAGS,
                                         &kTexture);
     if (KTX_SUCCESS != ktxresult) {
         std::stringstream message;
 
-        message << "Creation of ktxTexture from \"" << filename
+        message << "Creation of ktxTexture from \"" << file.name
                 << "\" failed: " << ktxErrorString(ktxresult);
         throw std::runtime_error(message.str());
+    }
+
+    bool useTextureForMipmap = false;
+    std::string args = "--external ";
+    for (auto it = file.options.begin(); it != file.options.end(); it++) {
+        if (it->compare("--use-texture-for-mipmap") == 0) {
+            useTextureForMipmap = true;
+        } else {
+            args += *it + " ";
+        }
     }
 
     VulkanLoadTestSample::PFN_create createViewer;
@@ -363,7 +387,7 @@ VulkanLoadTests::showFile(const std::string& filename)
         createViewer = TextureArray::create;
     } else if (kTexture->isCubemap) {
         createViewer = TextureCubemap::create;
-    } else if (kTexture->numLevels > 1) {
+    } else if (kTexture->numLevels > 1 && !useTextureForMipmap) {
         createViewer = TextureMipmap::create;
     } else {
         createViewer = Texture::create;
@@ -371,7 +395,7 @@ VulkanLoadTests::showFile(const std::string& filename)
     ktxTexture_Destroy(kTexture);
 
     // Escape any spaces in filename.
-    std::string args = "--external " + std::regex_replace( filename, std::regex(" "), "\\ " );
+    args += std::regex_replace( file.name, std::regex(" "), "\\ " );
     pViewer = createViewer(vkctx, w_width, w_height, args.c_str(), sBasePath);
     return pViewer;
 }

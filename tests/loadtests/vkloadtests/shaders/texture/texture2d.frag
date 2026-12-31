@@ -9,6 +9,7 @@
 layout (binding = 1) uniform sampler2D samplerColor;
 layout (binding = 2) uniform AlphaModeUniform {
     int alphaMode; // 0 = Straight, 1 = Premultiplied
+    float level;   // -1 = mipmapped, 0 to n, draw specified level
 } alphaModeUniform;
 
 layout (location = 0) in vec2 inUV;
@@ -24,7 +25,10 @@ void main()
 {
     vec4 fragcolor, texcolor;
 
-    texcolor = texture(samplerColor, inUV, inLodBias);
+    if (alphaModeUniform.level == -1)
+        texcolor = texture(samplerColor, inUV, inLodBias);
+    else
+        texcolor = textureLod(samplerColor, inUV, alphaModeUniform.level);
     float A = mix(texcolor.a, 1.0f, alphaModeUniform.alphaMode);
     fragcolor.rgb = inColor.rgb * (1.0f - texcolor.a) + texcolor.rgb * A;
     fragcolor.a = texcolor.a;

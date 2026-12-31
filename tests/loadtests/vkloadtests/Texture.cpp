@@ -104,12 +104,18 @@ Texture::Texture(VulkanContext& vkctx,
         throw std::runtime_error(message.str());
     }
 
-    transcoded = transcodeIfNeeded(kTexture);
+    vk::ComponentMapping transcodeSwizzle;
+    transcoded = transcodeIfNeeded(kTexture, KTX_TTF_NOSELECTION, &transcodeSwizzle);
 
     if(kTexture->classId == ktxTexture2_c && ktxTexture2_GetPremultipliedAlpha((ktxTexture2*)kTexture)) {
         uboFS.alphaMode = 1;
     }
-    
+
+    if (kTexture->numLevels == 1) {
+        // Override possible setting level from CLI.
+        uboFS.level = -1;
+    }
+
     vk::Format vkFormat
                 = static_cast<vk::Format>(ktxTexture_GetVkFormat(kTexture));
     transcodedFormat = vkFormat;
@@ -159,7 +165,13 @@ Texture::Texture(VulkanContext& vkctx,
     char* swizzleStr;
     ktxresult = ktxHashList_FindValue(&kTexture->kvDataHead, KTX_SWIZZLE_KEY,
                                       &swizzleLen, (void**)&swizzleStr);
-    if (ktxresult == KTX_SUCCESS && swizzleLen == 5) {
+    if (ktxresult == KTX_SUCCESS) {
+        if (swizzleLen != 5) {
+            std::stringstream message;
+            message << "Input file has swizzle metadata with length of "
+                    << swizzleLen << " but length must be 5";
+            throw(std::runtime_error(message.str()));
+        }
         if (gpuSupportsSwizzle()) {
             swizzle.r = swizzleStr[0] == 'r' ? vk::ComponentSwizzle::eR
                       : swizzleStr[0] == 'g' ? vk::ComponentSwizzle::eG
@@ -185,19 +197,95 @@ Texture::Texture(VulkanContext& vkctx,
                       : swizzleStr[3] == 'a' ? vk::ComponentSwizzle::eA
                       : swizzleStr[3] == '0' ? vk::ComponentSwizzle::eZero
                       : vk::ComponentSwizzle::eOne;
+            vk::ComponentMapping identitySwizzle;
+            if (swizzle == identitySwizzle) {
+                swizzle = transcodeSwizzle;
+            } else if (transcodeSwizzle != identitySwizzle) {
+                switch (swizzle.r) {
+                case vk::ComponentSwizzle::eOne: [[fallthrough]];
+                case vk::ComponentSwizzle::eZero:
+                    break; // nothing to do
+                case vk::ComponentSwizzle::eR:  [[fallthrough]];
+                case vk::ComponentSwizzle::eIdentity:
+                    swizzle.r = transcodeSwizzle.r;
+                    break;
+                case vk::ComponentSwizzle::eG:
+                    swizzle.r = transcodeSwizzle.g;
+                    break;
+                case vk::ComponentSwizzle::eB:
+                    swizzle.r = transcodeSwizzle.b;
+                    break;
+                case vk::ComponentSwizzle::eA:
+                    swizzle.r = transcodeSwizzle.a;
+                    break;
+                }
+
+                switch (swizzle.g) {
+                case vk::ComponentSwizzle::eOne: [[fallthrough]];
+                case vk::ComponentSwizzle::eZero:
+                    break; // nothing to do
+                case vk::ComponentSwizzle::eR:
+                    swizzle.g = transcodeSwizzle.r;
+                    break;
+                case vk::ComponentSwizzle::eG: [[fallthrough]];
+                case vk::ComponentSwizzle::eIdentity:
+                    swizzle.g = transcodeSwizzle.g;
+                    break;
+                case vk::ComponentSwizzle::eB:
+                    swizzle.g = transcodeSwizzle.b;
+                    break;
+                case vk::ComponentSwizzle::eA:
+                    swizzle.g = transcodeSwizzle.a;
+                    break;
+                }
+
+                switch (swizzle.b) {
+                case vk::ComponentSwizzle::eOne: [[fallthrough]];
+                case vk::ComponentSwizzle::eZero:
+                    break; // nothing to do
+                case vk::ComponentSwizzle::eR:
+                    swizzle.b = transcodeSwizzle.r;
+                    break;
+                case vk::ComponentSwizzle::eG:
+                    swizzle.b = transcodeSwizzle.g;
+                    break;
+                case vk::ComponentSwizzle::eB:  [[fallthrough]];
+                case vk::ComponentSwizzle::eIdentity:
+                    swizzle.b = transcodeSwizzle.b;
+                    break;
+                case vk::ComponentSwizzle::eA:
+                    swizzle.b = transcodeSwizzle.a;
+                    break;
+                }
+
+                switch (swizzle.a) {
+                case vk::ComponentSwizzle::eOne: [[fallthrough]];
+                case vk::ComponentSwizzle::eZero:
+                    break; // nothing to do
+                case vk::ComponentSwizzle::eR:
+                    swizzle.a = transcodeSwizzle.r;
+                    break;
+                case vk::ComponentSwizzle::eG:
+                    swizzle.a = transcodeSwizzle.g;
+                    break;
+                case vk::ComponentSwizzle::eB:
+                    swizzle.a = transcodeSwizzle.b;
+                    break;
+                case vk::ComponentSwizzle::eA: [[fallthrough]];
+                case vk::ComponentSwizzle::eIdentity:
+                    swizzle.a = transcodeSwizzle.a;
+                    break;
+                }
+            }
         } else {
             std::stringstream message;
             message << "Input file has swizzle metadata but "
                     << "app is running on a VK_KHR_portability_subset device "
                     << "that does not support swizzling.";
-            // I have absolutely no idea why the following line makes clang
-            // raise an error about no matching conversion from
-            // std::__1::basic_stringstream to unsupported_ttype
-            // so I've resorted to using a temporary variable.
-            //throw(unsupported_ttype(message.str());
-            std::string msg = message.str();
-            throw(unsupported_ttype(msg));
+            throw(unsupported_ttype(message.str()));
         }
+    } else {
+        swizzle = transcodeSwizzle;
     }
 
     ktxTexture_Destroy(kTexture);
@@ -244,6 +332,7 @@ Texture::processArgs(std::string sArgs)
     struct argparser::option longopts[] = {
       {"external",      argparser::option::no_argument,       &externalFile,        1},
       {"linear-tiling", argparser::option::no_argument,       (int*)&tiling,        (int)vk::ImageTiling::eLinear},
+      {"level",         argparser::option::required_argument, NULL,                 2},
       {"general-layout",argparser::option::no_argument,       (int*)&finalLayout,   (int)vk::ImageLayout::eGeneral},
       {"use-vma",       argparser::option::no_argument,       (int*)&useSubAlloc,   (int)UseSuballocator::Yes},
       {"qcolor",        argparser::option::required_argument, NULL,                 1},
@@ -276,7 +365,18 @@ Texture::processArgs(std::string sArgs)
                 }
                 break;
             }
-            default: assert(false); // Error in args in sample table.
+            case 2:
+            {
+                std::istringstream in(ap.optarg);
+                in >> uboFS.level;
+                break;
+            }
+            default:
+                std::stringstream message;
+                // typeid(*this).name gives a mangled name so be explicit.
+                message << "Texture" << ": Invalid option." << std::endl
+                        << "Usage: [--external] [--linear-tiling] [--level=n] [--general-layout] [--use-vma] [--qcolor r.[,g.,b.] file";
+                throw std::runtime_error(message.str());
         }
     }
     assert(ap.optind < argv.size());
@@ -746,6 +846,10 @@ Texture::updateUniformBuffers()
     VK_CHECK_RESULT(vkMapMemory(vkctx.device, uniformDataVS.memory, 0, sizeof(uboVS), 0, (void **)&pData));
     memcpy(pData, &uboVS, sizeof(uboVS));
     vkUnmapMemory(vkctx.device, uniformDataVS.memory);
+
+    VK_CHECK_RESULT(vkMapMemory(vkctx.device, uniformDataFS.memory, 0, sizeof(uboFS), 0, (void **)&pData));
+    memcpy(pData, &uboFS, sizeof(uboFS));
+    vkUnmapMemory(vkctx.device, uniformDataFS.memory);
 }
 
 void
@@ -803,16 +907,27 @@ void
 Texture::changeLodBias(float delta)
 {
     uboVS.lodBias += delta;
-    if (uboVS.lodBias < 0.0f)
-    {
+    if (uboVS.lodBias < 0.0f) {
         uboVS.lodBias = 0.0f;
     }
-    if (uboVS.lodBias > texture.levelCount)
-    {
+    if (uboVS.lodBias > texture.levelCount) {
         uboVS.lodBias = (float)texture.levelCount;
     }
     updateUniformBuffers();
-    //updateTextOverlay();
+}
+
+void
+Texture::changeDisplayedLevel()
+{
+    if (uboFS.level == -1) {
+        return;
+    }
+
+    uboFS.level++;
+    if (uboFS.level >= texture.levelCount) {
+        uboFS.level = 0;
+    }
+    updateUniformBuffers();
 }
 
 void
@@ -826,6 +941,8 @@ Texture::keyPressed(uint32_t keyCode)
     case SDLK_KP_MINUS:
         changeLodBias(-0.1f);
         break;
+    case SDLK_SPACE:
+        changeDisplayedLevel();
     }
 }
 
@@ -836,6 +953,11 @@ Texture::getOverlayText(VulkanTextOverlay *textOverlay, float xOffset, float yOf
     ss << std::setprecision(2) << std::fixed << uboVS.lodBias;
     textOverlay->addText("LOD bias: " + ss.str() + " (numpad +/- to change)",
                          xOffset, yOffset, VulkanTextOverlay::alignLeft);
+    if (uboFS.level == -1){
+        return;
+    }
+    textOverlay->addText("Press \"space\" to change displayed mip level",
+                         xOffset, yOffset+20.0f, VulkanTextOverlay::alignLeft);
 }
 
 const char*

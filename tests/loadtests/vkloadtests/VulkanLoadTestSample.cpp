@@ -189,12 +189,14 @@ VulkanLoadTestSample::loadShader(std::string filename,
 }
 
 bool
-VulkanLoadTestSample::transcodeIfNeeded(ktxTexture* kTexture)
+VulkanLoadTestSample::transcodeIfNeeded(ktxTexture* kTexture,
+                                        ktx_transcode_fmt_e otf,
+                                        vk::ComponentMapping* pSwizzle)
 {
     if (ktxTexture_IsTranscodable(kTexture)) {
         // ktxTexture2_TranscodeBasis has an early out for the UASTC HDR 4x4 to ASTC HDR 4x4
         // so just call the transcoder.
-        transcoder.transcode((ktxTexture2*)kTexture);
+        transcoder.transcode((ktxTexture2*)kTexture, otf, pSwizzle);
         return true;
     }
     return false;
