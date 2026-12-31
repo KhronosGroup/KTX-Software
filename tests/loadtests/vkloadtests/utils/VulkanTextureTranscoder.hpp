@@ -84,16 +84,17 @@ class TextureTranscoder {
                  }
             }
             if (separateRG) {
-                //if (vkctx.gpuFeatures.textureCompressionBC) {
-                //    tf = KTX_TTF_BC5_RG;
-                //} else {
+#define TEST_SWIZZLE 0
+                if (!TEST_SWIZZLE && vkctx.gpuFeatures.textureCompressionBC) {
+                    tf = KTX_TTF_BC5_RG;
+                } else {
                     // Use the previously selected transcode target. A swizzle
                     // is needed as G is in the alpha channel.
                     pSwizzle->r = vk::ComponentSwizzle::eR;
                     pSwizzle->g = vk::ComponentSwizzle::eA;
                     pSwizzle->b = vk::ComponentSwizzle::eZero;
                     pSwizzle->a = vk::ComponentSwizzle::eOne;
-                //}
+                }
             }
         }
 
