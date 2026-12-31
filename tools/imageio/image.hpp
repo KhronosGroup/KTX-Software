@@ -129,18 +129,18 @@ constexpr T safe_clamp_cast_to(S source) {
     } else if constexpr (std::is_integral_v<T>) {
         // Float -> [SU] Integral
         // according to C++17 spec [conv.double], it is UB to convert to out-of-range destination integral
-        constexpr auto max_t = static_cast<S>(std::numeric_limits<T>::max());
+        constexpr auto max_t = std::numeric_limits<T>::max();
         // treat NaNs as 0s
         if (std::isnan(source)) return 0;
         if constexpr (std::is_signed_v<T>) {
             // Float -> S Integral
-            constexpr auto min_t = static_cast<S>(std::numeric_limits<T>::min());
-            if (source <= min_t) return min_t;
-            if (source >= max_t) return max_t;
+            constexpr auto min_t = std::numeric_limits<T>::min();
+            if (source <= static_cast<S>(min_t)) return min_t;
+            if (source >= static_cast<S>(max_t)) return max_t;
         } else {
             // Float -> U Integral
             if (source <= 0) return 0;
-            if (source >= max_t) return max_t;
+            if (source >= static_cast<S>(max_t)) return max_t;
         }
     }
 
