@@ -70,7 +70,6 @@ add_subdirectory(transcodetests)
 
 add_executable( unittests
     "${PROJECT_SOURCE_DIR}/external/dfdutils/dfd2vk.c"
-    unittests/image_unittests.cc
     unittests/test_fragment_uri.cc
     unittests/test_string_to_vkformat.cc
     unittests/unittests.cc
@@ -89,7 +88,6 @@ PRIVATE
     $<TARGET_PROPERTY:ktx,INCLUDE_DIRECTORIES>
     ${PROJECT_SOURCE_DIR}/lib/src
     ${PROJECT_SOURCE_DIR}/tools
-    ${PROJECT_SOURCE_DIR}/tools/imageio
     loadtests/common
 )
 
@@ -145,6 +143,51 @@ gtest_discover_tests(unittests
     # With the 5s default we get periodic timeouts on Travis & GitHub CI.
     DISCOVERY_TIMEOUT 20
 )
+
+if(TARGET imageio)
+    add_executable( imageiotests
+        imageiotests/exr_unittests.cc
+        imageiotests/image_unittests.cc
+        tests.cmake
+    )
+    set_test_properties(imageiotests)
+    set_code_sign(imageiotests)
+    set_target_properties(imageiotests PROPERTIES
+        CXX_VISIBILITY_PRESET ${STATIC_APP_LIB_SYMBOL_VISIBILITY}
+    )
+
+    target_compile_features( imageiotests PUBLIC cxx_std_20 )
+
+    target_include_directories(
+        imageiotests
+    PRIVATE
+        ${PROJECT_SOURCE_DIR}/tools/imageio
+    )
+
+    target_include_directories(
+        imageiotests
+    SYSTEM PRIVATE
+        ${PROJECT_SOURCE_DIR}/external
+        ${PROJECT_SOURCE_DIR}/external/dfdutils
+        ${PROJECT_SOURCE_DIR}/other_include
+    )
+
+    target_link_libraries(
+        imageiotests
+        GTest::gtest_main
+        imageio
+        ktx
+        basisu_encoder
+        objUtil
+        fmt::fmt
+        ${CMAKE_THREAD_LIBS_INIT}
+    )
+
+    gtest_discover_tests(imageiotests
+        TEST_PREFIX imageiotest.
+        DISCOVERY_TIMEOUT 20
+    )
+endif()
 
 gtest_discover_tests(texturetests
     TEST_PREFIX texturetest.

@@ -1697,7 +1697,13 @@ void CommandCreate::executeCreate() {
 
                 determineTargetColorSpace(*inputImageFile, target, colorSpaceInfo);
                 determineTargetOrigin(*inputImageFile, target, usedSourceOrigin);
-      
+
+                const bool firstInputPremultiplied =
+                    (inputImageFile->spec().format().flags() & KHR_DF_FLAG_ALPHA_PREMULTIPLIED) != 0;
+                if (options.premultiplyAlpha || (!options.normalize && firstInputPremultiplied)) {
+                    target.format().setFlags(KHR_DF_FLAG_ALPHA_PREMULTIPLIED);
+                }
+
                 texture = createTexture(target);
             } else {
                 checkSpecsMatch(*inputImageFile, firstImageSpec);
@@ -1989,12 +1995,19 @@ void CommandCreate::executeCreate() {
             if (options.swizzleInput)
                 image->swizzle(*options.swizzleInput);
 
+            const bool inputIsPremultiplied =
+                (inputImageFile->spec().format().flags() & KHR_DF_FLAG_ALPHA_PREMULTIPLIED) != 0;
             if (options.premultiplyAlpha) {
-                if(image->getComponentCount() < 4) {
-                    constexpr auto option_error_message = "PremultiplyAlpha can only be used if the input image has alpha channels.";
-                    fatal_usage(option_error_message, OptionsCreate::kPremultiplyAlpha);
+                if (inputIsPremultiplied) {
+                    warning("Input file \"{}\" is already premultiplied; ignoring --{}.",
+                            fmtInFile(inputFilepath), OptionsCreate::kPremultiplyAlpha);
+                } else {
+                    if (image->getComponentCount() < 4) {
+                        constexpr auto option_error_message = "PremultiplyAlpha can only be used if the input image has alpha channels.";
+                        fatal_usage(option_error_message, OptionsCreate::kPremultiplyAlpha);
+                    }
+                    image->premultiplyAlpha();
                 }
-                image->premultiplyAlpha();
             }
 
             const auto imageData = convert(image, options.vkFormat, *inputImageFile);
@@ -2700,9 +2713,7 @@ KTXTexture2 CommandCreate::createTexture(const ImageSpec& target) {
     uint32_t* pBdb = texture->pDfd + 1;
     KHR_DFDSETVAL(pBdb, PRIMARIES, target.format().primaries());
     KHR_DFDSETVAL(pBdb, TRANSFER, target.format().transfer());
-    if(options.premultiplyAlpha) {
-        KHR_DFDSETVAL(pBdb, FLAGS, KHR_DF_FLAG_ALPHA_PREMULTIPLIED);
-    }
+    KHR_DFDSETVAL(pBdb, FLAGS, target.format().flags());
     // Qualifier is only set for non-linear transfer functions. ktxTexture2_Create will
     // already have set the qualifier for _SRGB formats.
     if (target.format().transfer() != KHR_DF_TRANSFER_UNSPECIFIED
@@ -3126,6 +3137,17 @@ void CommandCreate::checkSpecsMatch(const ImageInput& currentFile, const ImageSp
 
     if (currentFormat.channelCount() != firstFormat.channelCount()) {
         warning("Input image \"{}\" has a different component count than the first image.", currentFile.filename());
+    }
+
+    if (currentFormat.flags() != firstFormat.flags() && !options.premultiplyAlpha) {
+        const auto flagsToStr = [](khr_df_flags_e flags) {
+            return (flags & KHR_DF_FLAG_ALPHA_PREMULTIPLIED) ? "premultiplied" : "straight";
+        };
+        fatal(rc::INVALID_FILE,
+            "Input image \"{}\" has different alpha premultiplication ({}) than the first image ({})."
+            " Use --{} to premultiply non-premultiplied inputs.",
+            currentFile.filename(), flagsToStr(currentFormat.flags()), flagsToStr(firstFormat.flags()),
+            OptionsCreate::kPremultiplyAlpha);
     }
 
     if (currentFile.spec().origin() != firstSpec.origin()) {
