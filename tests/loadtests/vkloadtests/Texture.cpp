@@ -111,6 +111,11 @@ Texture::Texture(VulkanContext& vkctx,
         uboFS.alphaMode = 1;
     }
 
+    if (kTexture->numLevels == 1) {
+        // Override possible setting level from CLI.
+        uboFS.level = -1;
+    }
+
     vk::Format vkFormat
                 = static_cast<vk::Format>(ktxTexture_GetVkFormat(kTexture));
     transcodedFormat = vkFormat;
@@ -370,7 +375,7 @@ Texture::processArgs(std::string sArgs)
                 std::stringstream message;
                 // typeid(*this).name gives a mangled name so be explicit.
                 message << "Texture" << ": Invalid option." << std::endl
-                        << "Usage: [--external] [--linear-tiling] [--one-level] [--genaral-layout] [--use-vma] [--qcolor r.[,g.,b.] file";
+                        << "Usage: [--external] [--linear-tiling] [--level=n] [--general-layout] [--use-vma] [--qcolor r.[,g.,b.] file";
                 throw std::runtime_error(message.str());
         }
     }
