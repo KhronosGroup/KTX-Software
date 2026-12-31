@@ -82,7 +82,7 @@ Texture::Texture(VulkanContext& vkctx,
                                               vkctx.queue, vkctx.commandPool, nullptr);
     if (KTX_SUCCESS != ktxresult) {
         std::stringstream message;
-        
+
         message << "Creation of ktxVulkanDeviceInfo failed: "
                 << ktxErrorString(ktxresult);
         throw std::runtime_error(message.str());
@@ -98,7 +98,7 @@ Texture::Texture(VulkanContext& vkctx,
                             &kTexture);
     if (KTX_SUCCESS != ktxresult) {
         std::stringstream message;
-        
+
         message << "Creation of ktxTexture from \"" << ktxfilepath
                 << "\" failed: " << ktxErrorString(ktxresult);
         throw std::runtime_error(message.str());
@@ -148,10 +148,10 @@ Texture::Texture(VulkanContext& vkctx,
                                           static_cast<VkImageTiling>(tiling),
                                           VK_IMAGE_USAGE_SAMPLED_BIT,
                                           static_cast<VkImageLayout>(finalLayout));
-    
+
     if (KTX_SUCCESS != ktxresult) {
         std::stringstream message;
-        
+
         message << "ktxTexture_VkUpload failed: " << ktxErrorString(ktxresult);
         throw std::runtime_error(message.str());
     }
@@ -341,7 +341,7 @@ Texture::processArgs(std::string sArgs)
 
     argvector argv(sArgs);
     argparser ap(argv);
-    
+
     int ch;
     while ((ch = ap.getopt(nullptr, longopts, nullptr)) != -1) {
         switch (ch) {
@@ -871,7 +871,7 @@ Texture::prepareSamplerAndView()
     }
     samplerInfo.borderColor = vk::BorderColor::eFloatOpaqueWhite;
     sampler = vkctx.device.createSampler(samplerInfo);
-    
+
     // Create image view.
     // Textures are not directly accessed by the shaders and are abstracted
     // by image views containing additional information and sub resource
