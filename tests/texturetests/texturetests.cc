@@ -971,7 +971,8 @@ TEST(ktxTexture2_IterateLoadLevelFacesZLIB, IterateImage) {
     texture_raii.reset(ktxTexture(texture));
     ASSERT_EQ(result, KTX_SUCCESS) << "ktxTexture2_Create failed: "
                                    << ktxErrorString(result);
-    result = ktxTexture2_SetImageFromMemory(texture, 0, 0, 0, &pixel, 1);
+    // TODO: use ktxTexture2_SetImageFromMemory once it becomes publicly accessible
+    result = ktxTexture_SetImageFromMemory(ktxTexture(texture), 0, 0, 0, &pixel, 1);
     ASSERT_EQ(result, KTX_SUCCESS);
     result = ktxTexture2_DeflateZLIB(texture, 9);
     ASSERT_EQ(result, KTX_SUCCESS);
@@ -1042,7 +1043,8 @@ TEST(ktxTexture2_IterateLoadLevelFacesZstd, IterateImage) {
     texture_raii.reset(ktxTexture(texture));
     ASSERT_EQ(result, KTX_SUCCESS) << "ktxTexture2_Create failed: "
                                    << ktxErrorString(result);
-    result = ktxTexture2_SetImageFromMemory(texture, 0, 0, 0, &pixel, 1);
+    // TODO: use ktxTexture2_SetImageFromMemory once it becomes publicly accessible
+    result = ktxTexture_SetImageFromMemory(ktxTexture(texture), 0, 0, 0, &pixel, 1);
     ASSERT_EQ(result, KTX_SUCCESS);
     result = ktxTexture2_DeflateZstd(texture, 3);
     ASSERT_EQ(result, KTX_SUCCESS);

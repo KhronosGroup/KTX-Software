@@ -286,7 +286,8 @@ roundTripUastcHdr6x6i(ktx_uint32_t numDimensions) {
                     pixels[i + 3] = floatToHalf(1.0f);
                 }
             }
-            result = ktxTexture2_SetImageFromMemory(texture, level, 0, slice,
+            // TODO: use ktxTexture2_SetImageFromMemory once it becomes publicly accessible
+            result = ktxTexture_SetImageFromMemory(ktxTexture(texture), level, 0, slice,
                          reinterpret_cast<const ktx_uint8_t*>(pixels.data()),
                          pixels.size() * sizeof(ktx_uint16_t));
             ASSERT_EQ(result, KTX_SUCCESS) << ktxErrorString(result);
@@ -388,7 +389,8 @@ checkSmallPvrtc1Levels(ktx_basis_codec_e codec, ktx_uint32_t baseWidth,
                 pixels[i + 3] = 255;
             }
         }
-        result = ktxTexture2_SetImageFromMemory(texture, level, 0, 0, pixels.data(), pixels.size());
+        // TODO: use ktxTexture2_SetImageFromMemory once it becomes publicly accessible
+        result = ktxTexture_SetImageFromMemory(ktxTexture(texture), level, 0, 0, pixels.data(), pixels.size());
         ASSERT_EQ(result, KTX_SUCCESS) << ktxErrorString(result);
     }
 
