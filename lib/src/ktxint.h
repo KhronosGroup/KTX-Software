@@ -248,7 +248,7 @@ KTX_error_code ktxUncompressZLIBInt(unsigned char* pDest,
 /*
  * Pad nbytes to next multiple of n
  */
-#define _KTX_PADN(n, nbytes) (ktx_uint32_t)(((nbytes) + (n) - 1) / (n) * (n))
+#define _KTX_PADN(n, nbytes) (ktx_size_t)(((nbytes) + (n) - 1) / (n) * (n))
 /*
  * Calculate bytes of of padding needed to reach next multiple of n.
  */
