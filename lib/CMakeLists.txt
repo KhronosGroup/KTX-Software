@@ -194,7 +194,6 @@ set(LIBKTX_MAIN_SRC
     src/texture.h
     src/texture2.c
     src/texture2.h
-    src/texture_funcs.inl
     src/uthash.h
     src/vk2gl.h
     src/vk_format.h

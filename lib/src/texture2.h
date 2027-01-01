@@ -26,9 +26,7 @@
 extern "C" {
 #endif
 
-#define CLASS ktxTexture2
-#include "texture_funcs.inl"
-#undef CLASS
+void ktxTexture2_destruct(ktxTexture2* This);
 
 typedef struct ktxTexture2_private {
     ktx_uint8_t* _supercompressionGlobalData;
