@@ -42,7 +42,6 @@ class VulkanLoadTests : public VulkanAppSDL {
         eBack
     };
     void invokeSample(Direction dir);
-    VulkanLoadTestSample* showFile(const std::string& filename);
     VulkanLoadTestSample* pCurSample;
 
     bool quit = false;
@@ -74,7 +73,22 @@ class VulkanLoadTests : public VulkanAppSDL {
         uint32_t index;
     } sampleIndex;
 
-    std::vector<std::string> infiles;
+    struct fileWithOpts {
+        std::string name;
+        std::vector<std::string> options;
+
+        fileWithOpts() { }
+        fileWithOpts(std::string& _name) { name = _name; }
+        fileWithOpts(const char* _name) { name = _name; }
+
+        void clear() {
+            name.clear();
+            options.clear();
+        }
+    };
+    std::vector<fileWithOpts> infiles;
+
+    VulkanLoadTestSample* showFile(const fileWithOpts& file);
 
     Sint64 dropCompleteTime = 0;
     struct {

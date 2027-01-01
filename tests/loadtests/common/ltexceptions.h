@@ -57,7 +57,7 @@ class unsupported_ttype : public std::runtime_error {
   public:
     unsupported_ttype()
         : std::runtime_error("Implementation does not support needed operations on image format") { }
-    unsupported_ttype(std::string& message) : std::runtime_error(message) { }
+    unsupported_ttype(std::string message) : std::runtime_error(message) { }
 };
 
 class unsupported_ctype : public std::runtime_error {
@@ -68,12 +68,12 @@ class unsupported_ctype : public std::runtime_error {
 
 class unsupported_surface_format : public std::runtime_error {
   public:
-    unsupported_surface_format(std::string& what) : std::runtime_error(what) { }
+    unsupported_surface_format(std::string what) : std::runtime_error(what) { }
 };
 
 class swapchain_init_surface_failed : public std::runtime_error {
   public:
-    swapchain_init_surface_failed(std::string& what) : std::runtime_error(what) { }
+    swapchain_init_surface_failed(std::string what) : std::runtime_error(what) { }
     swapchain_init_surface_failed(const char* what) : std::runtime_error(what) { }
 };
 

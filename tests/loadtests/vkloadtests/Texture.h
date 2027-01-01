@@ -72,6 +72,7 @@ class Texture : public VulkanLoadTestSample
     UniformData uniformDataFS;
     struct {
         int alphaMode = 0; // 0 = Straight, 1 = Premultiplied
+        float level = -1;
     } uboFS;
 
     struct {
@@ -112,6 +113,7 @@ class Texture : public VulkanLoadTestSample
         updateUniformBuffers();
     }
 
+    void changeDisplayedLevel();
     void changeLodBias(float delta);
 };
 
