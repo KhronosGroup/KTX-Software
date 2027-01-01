@@ -25,6 +25,13 @@ if(KTX_FEATURE_TESTS)
     add_subdirectory(ktxdiff)
     set(KTX_DIFF_PATH $<TARGET_FILE:ktxdiff>)
     include(tests.cmake)
+    if(NOT CMAKE_CROSSCOMPILING)
+        add_subdirectory(use-ktx/package)
+        # Use the local helper to set INSTALL_RPATH; the top-level build
+        # enables CMAKE_BUILD_WITH_INSTALL_RPATH even for uninstalled tests.
+        set_test_properties(ktx-consumer-flags)
+        set_code_sign(ktx-consumer-flags)
+    endif()
 endif()
 
 # ktx cli tools tests

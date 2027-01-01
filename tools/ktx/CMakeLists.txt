@@ -77,6 +77,7 @@ PRIVATE
 target_compile_definitions(
     ktxtools
 PRIVATE
+    $<$<CONFIG:Debug>:DEBUG>
     $<TARGET_PROPERTY:ktx,INTERFACE_COMPILE_DEFINITIONS>
 )
 
