@@ -562,7 +562,7 @@ public:
     template <typename T>
     constexpr void set(uint32_t i, T val) noexcept {
         if (i > componentCount - 1) i = componentCount - 1;
-        comps[i] = safe_clamp_cast_to<componentType, T>(val);
+        comps[i] = safe_clamp_cast_to<T, componentType>(val);
     }
 };
 
