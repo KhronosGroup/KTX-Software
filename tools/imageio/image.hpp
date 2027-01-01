@@ -101,9 +101,10 @@ constexpr T safe_clamp_cast_to(S source) noexcept {
     static_assert((std::is_integral_v<T> && !std::is_same_v<T, bool>) || std::is_same_v<T, float>,
                   "target type T must be an integral or floating-point (only floats currently) value");
     // shortcut: just return source if target type == source type
-    if constexpr (std::is_same_v<S, T>) return source;
+    if constexpr (std::is_same_v<S, T>)
+        return source;
     // we can't safely do integral <-> floating-point casts so we have to be careful here
-    if constexpr (std::is_integral_v<T> && std::is_integral_v<S>) {
+    else if constexpr (std::is_integral_v<T> && std::is_integral_v<S>) {
         // [SU] Integral -> [SU] Integral (e.g., int16 and uint8_t)
         const auto min_t = std::numeric_limits<T>::min();
         const auto max_t = std::numeric_limits<T>::max();
