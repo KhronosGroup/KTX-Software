@@ -35,18 +35,18 @@ namespace {
 template<typename ColorType>
 void test_color(ColorType input, ColorType output) {
     ColorType color;
-    for (uint32_t i = 0; i < color.comps_count(); ++i) {
+    for (uint32_t i = 0; i < color.getComponentCount(); ++i) {
         color.set(i, static_cast<typename ColorType::value_type>(input[i]));
     }
 
     // Verify color components were set correctly
-    for (uint32_t i = 0; i < color.comps_count(); ++i) {
+    for (uint32_t i = 0; i < color.getComponentCount(); ++i) {
         EXPECT_EQ(color[i], static_cast<typename ColorType::value_type>(input[i]));
     }
 
     color.normalize();
 
-    for (uint32_t  i = 0; i < color.comps_count(); ++i) {
+    for (uint32_t  i = 0; i < color.getComponentCount(); ++i) {
         EXPECT_EQ(color[i], static_cast<typename ColorType::value_type>(output[i]));
     }
 }

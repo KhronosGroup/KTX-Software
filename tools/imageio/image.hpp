@@ -60,12 +60,8 @@
   #pragma GCC diagnostic pop
 #endif
 
-// cclamp to avoid conflict in toktx.cc with clamp template defined in scApp.
-template <typename T> inline T cclamp(T value, T low, T high) {
-    return (value < low) ? low : ((value > high) ? high : value);
-}
 template <typename T> inline T saturate(T value) {
-    return cclamp<T>(value, 0, 1.0f);
+    return std::clamp<T>(value, 0, 1.0f);
 }
 
 template <typename S> inline S maximum(S a, S b) { return (a > b) ? a : b; }
@@ -99,7 +95,7 @@ template <typename S> inline S minimum(S a, S b) { return (a < b) ? a : b; }
  * see: https://ece.uvic.ca/~frodo/cppdraft/n4659/html/conv#1.2
  * */
 template <typename S, typename T>
-constexpr T safe_clamp_cast_to(S source) {
+constexpr T safe_clamp_cast_to(S source) noexcept {
     static_assert((std::is_integral_v<S> && !std::is_same_v<S, bool>) || std::is_same_v<S, float>,
                   "source type S must be an integral or floating-point (only floats currently) value");
     static_assert((std::is_integral_v<T> && !std::is_same_v<T, bool>) || std::is_same_v<T, float>,
@@ -504,46 +500,78 @@ struct ColorPrimariesAdobeRGB : public ColorPrimaries {
 template <typename componentType, uint32_t componentCount>
 class color_base {
 public:
+    using value_type = componentType;
+
+    componentType comps[componentCount];
+    // expect derived implementation to provide r[g[b[a]]] accessors
+
+    constexpr color_base() noexcept {
+      for (uint32_t i{0}; i < componentCount; ++i)
+          comps[i] = componentType{0};
+    }
+
     constexpr static uint32_t getComponentCount() { return componentCount; }
     constexpr static uint32_t getComponentSize() { return sizeof(componentType); }
-    constexpr static uint32_t getPixelSize() {
-        return componentCount * sizeof(componentType);
-    }
+    constexpr static uint32_t getPixelSize() { return componentCount * sizeof(componentType); }
+
     constexpr static componentType one() {
-        if (std::is_floating_point_v<componentType>)
+        if constexpr (std::is_floating_point_v<componentType>)
             return componentType{1};
         else
             return std::numeric_limits<componentType>::max();
     }
+
     constexpr static float rcpOne() {
-        if (std::is_floating_point_v<componentType>)
+        if constexpr (std::is_floating_point_v<componentType>)
             return 1.f;
         else
-            return 1.f / static_cast<float>(std::numeric_limits<componentType>::max());
+            return static_cast<float>(1.0 / static_cast<double>(std::numeric_limits<componentType>::max()));
     }
+
     constexpr static float halfUnit() {
-        if (std::is_floating_point_v<componentType>)
+        if constexpr (std::is_floating_point_v<componentType>)
             return 0.f;
         else
-            return 0.5f / static_cast<float>(std::numeric_limits<componentType>::max());
+            return static_cast<float>(0.5 / static_cast<double>(std::numeric_limits<componentType>::max()));
     }
+
     constexpr static componentType min() {
-        return std::numeric_limits<componentType>::min();
+        // Note: std::numeric_limits<T>::min() returns:
+        //  - the smallest representable value if componentType is integral (e.g., -128 for int8_t)
+        //    BUT NOT the smallest representable value for float types!
+        //  - smallest positive value (> 0) if componentType is floating-point!
+        //
+        // this is why we use std::numeric_limits<componentType>::lowest()!
+        // (I know; the standard's naming here is suboptimal to say the least ...)
+        return std::numeric_limits<componentType>::lowest();
     }
-    constexpr static componentType max() {
-        return std::numeric_limits<componentType>::max();
+
+    constexpr static componentType max() { return std::numeric_limits<componentType>::max(); }
+
+    constexpr const componentType& operator [](unsigned int i) const {
+        if (i > componentCount - 1) i = componentCount - 1;
+        return comps[i];
     }
-    componentType clamp(componentType value) {
-        return (value < min()) ? min() : ((value > max()) ? max() : value);
+
+    constexpr componentType& operator [](unsigned int i) {
+        if (i > componentCount - 1) i = componentCount - 1;
+        return comps[i];
+    }
+
+    template <typename T>
+    constexpr void set(uint32_t i, T val) noexcept {
+        if (i > componentCount - 1) i = componentCount - 1;
+        comps[i] = safe_clamp_cast_to<componentType, T>(val);
     }
 };
 
 struct vec3_base {
-    float r;
-    float g;
-    float b;
-    vec3_base() : r(0.0f), g(0.0f), b(0.0f) {}
-    vec3_base(float _r, float _g, float _b) : r(_r), g(_g), b(_b) {}
+    float r{0.f};
+    float g{0.f};
+    float b{0.f};
+    constexpr vec3_base() noexcept = default;
+    constexpr vec3_base(float _r, float _g, float _b) noexcept
+      : r(_r), g(_g), b(_b) {}
     void base_normalize() {
         float len = r * r + g * g + b * b;
         len = sqrtf(len);
@@ -555,9 +583,9 @@ struct vec3_base {
         }
     }
     void clamp(float _a, float _b) {
-        r = cclamp(r, _a, _b);
-        g = cclamp(g, _a, _b);
-        b = cclamp(b, _a, _b);
+        r = std::clamp(r, _a, _b);
+        g = std::clamp(g, _a, _b);
+        b = std::clamp(b, _a, _b);
     }
 };
 
@@ -605,183 +633,110 @@ class color { };
 template <typename componentType>
 class color<componentType, 4> : public color_base<componentType, 4> {
   public:
-    using value_type = componentType;
-    union {
-        componentType comps[4];
+    using color_base<componentType, 4>::comps;
 
-        struct {
-            componentType r;
-            componentType g;
-            componentType b;
-            componentType a;
-        };
-    };
-    color() {}
-    color(componentType _r, componentType _g, componentType _b,
-          componentType _a) : r(_r), g(_g), b(_b), a(_a) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 3) i = 3;
-        return comps[i];
+    constexpr inline const componentType& r() const { return comps[0]; }
+    constexpr inline const componentType& g() const { return comps[1]; }
+    constexpr inline const componentType& b() const { return comps[2]; }
+    constexpr inline const componentType& a() const { return comps[3]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+    constexpr inline componentType& g() { return comps[1]; }
+    constexpr inline componentType& b() { return comps[2]; }
+    constexpr inline componentType& a() { return comps[3]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r, componentType g, componentType b, componentType a) noexcept {
+        comps[0] = r;
+        comps[1] = g;
+        comps[2] = b;
+        comps[3] = a;
     }
-    componentType& operator [](unsigned int i) {
-        if (i > 3) i = 3;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 3) i = 3;
-        comps[i] = color_base<componentType, 4>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 3) i = 3;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 4;
-    }
+
     void normalize() {
-       vec3<componentType> v((float)r, (float)g, (float)b);
-       v.normalize();
-       r = (componentType)v.r;
-       g = (componentType)v.g;
-       b = (componentType)v.b;
+        vec3<componentType> v((float)r(), (float)g(), (float)b());
+        v.normalize();
+        r() = (componentType)v.r;
+        g() = (componentType)v.g;
+        b() = (componentType)v.b;
      }
  };
 
 template <typename componentType>
 class color<componentType, 3> : public color_base<componentType, 3> {
   public:
-    using value_type = componentType;
-    union {
-       componentType comps[3];
+    using color_base<componentType, 3>::comps;
 
-       struct {
-           componentType r;
-           componentType g;
-           componentType b;
-       };
-    };
-    color() {}
-    color(componentType _r, componentType _g, componentType _b) :
-        r(_r), g(_g), b(_b) {}
-    color(componentType _r, componentType _g, componentType _b, componentType) :
-       r(_r), g(_g), b(_b) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 2) i = 2;
-        return comps[i];
+    constexpr inline const componentType& r() const { return comps[0]; }
+    constexpr inline const componentType& g() const { return comps[1]; }
+    constexpr inline const componentType& b() const { return comps[2]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+    constexpr inline componentType& g() { return comps[1]; }
+    constexpr inline componentType& b() { return comps[2]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r, componentType g, componentType b) noexcept {
+        comps[0] = r;
+        comps[1] = g;
+        comps[2] = b;
     }
-    componentType& operator [](unsigned int i) {
-        if (i > 2) i = 2;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 2) i = 2;
-        comps[i] = color_base<componentType, 3>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 2) i = 2;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 3;
-    }
+    constexpr color(componentType r, componentType g, componentType b, componentType) noexcept : color(r, g, b) {}
+
     void normalize() {
-        vec3<componentType> v((float)r, (float)g, (float)b);
+        vec3<componentType> v((float)r(), (float)g(), (float)b());
         v.normalize();
-        r = (componentType)v.r;
-        g = (componentType)v.g;
-        b = (componentType)v.b;
+        r() = (componentType)v.r;
+        g() = (componentType)v.g;
+        b() = (componentType)v.b;
     }
 };
 
 template <typename componentType>
 class color<componentType, 2> : public color_base<componentType, 2> {
   public:
-    using value_type = componentType;
-    union {
-        componentType comps[2];
+    using color_base<componentType, 2>::comps;
 
-        struct {
-            componentType r;
-            componentType g;
-        };
-    };
-    color() {}
-    color(componentType _r, componentType _g) :
-       r(_r), g(_g) {}
-    color(componentType _r, componentType _g, componentType, componentType) :
-      r(_r), g(_g) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 1) i = 1;
-        return comps[i];
+    constexpr inline const componentType& r() const { return comps[0]; }
+    constexpr inline const componentType& g() const { return comps[1]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+    constexpr inline componentType& g() { return comps[1]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r, componentType g) noexcept {
+        comps[0] = r;
+        comps[1] = g;
     }
-    componentType& operator [](unsigned int i) {
-        if (i > 1) i = 1;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 1) i = 1;
-        comps[i] = color_base<componentType, 2>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 1) i = 1;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 2;
-    }
+    constexpr color(componentType r, componentType g, componentType, componentType) noexcept : color(r, g) {}
+
     void normalize() {
-        vec3<componentType> v((float)r, (float)g,
+        vec3<componentType> v((float)r(), (float)g(),
                               (float)gc_s[sizeof(componentType)] * 0.5f);
         v.normalize();
-        r = (componentType)v.r;
-        g = (componentType)v.g;
+        r() = (componentType)v.r;
+        g() = (componentType)v.g;
     }
 };
 
 template <typename componentType>
 class color<componentType, 1> : public color_base<componentType, 1> {
   public:
-    using value_type = componentType;
-    union {
-        componentType comps[1];
+    using color_base<componentType, 1>::comps;
 
-        struct {
-            componentType r;
-        };
-    };
-    color() {}
-    color(componentType _r) :
-       r(_r) {}
-    color(componentType _r, componentType, componentType, componentType) :
-       r(_r) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 0) i = 0;
-        return comps[i];
-    }
-    componentType& operator [](unsigned int i) {
-        if (i > 0) i = 0;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 0) i = 0;
-        comps[i] = color_base<componentType, 1>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 0) i = 0;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 1;
-    }
+    constexpr inline const componentType& r() const { return comps[0]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r) noexcept { comps[0] = r; }
+    constexpr color(componentType r, componentType, componentType, componentType) noexcept : color(r) {}
+
     void normalize() {
         // Normalizing single channel image doesn't make much sense
         // Here I assume single channel color is (X, 0, 0, 0)
-        if (r != 0)
-            r = (componentType)gc_s[sizeof(componentType)];
+        if (r() != 0)
+            r() = (componentType)gc_s[sizeof(componentType)];
     }
 };
 
@@ -1314,7 +1269,7 @@ class ImageT : public Image {
         for (uint32_t i = 0; i < pixelCount; ++i) {
             Color& c = pixels[i];
             // Don't transform the alpha component.
-            uint32_t components = cclamp(getComponentCount(), 0u, 3u);
+            uint32_t components = std::clamp(getComponentCount(), 0u, 3u);
             float intensity[3];
             float brightness[3];
 
@@ -1339,7 +1294,7 @@ class ImageT : public Image {
                 brightness[comp] = encode.encode(intensity[comp]);
                 // clamp(value, color::min, color::max) is required as static_cast has platform-specific behaviors
                 // and on certain platforms can over or underflow
-                c.set(comp, cclamp(
+                c.set(comp, std::clamp(
                         roundf(brightness[comp] * static_cast<float>(Color::one())),
                         static_cast<float>(Color::min()),
                         static_cast<float>(Color::max())));
@@ -1475,7 +1430,9 @@ class ImageT : public Image {
         for (uint32_t y = 0; y < height; ++y) {
             for (uint32_t x = 0; x < width; ++x) {
                 for (uint32_t c = 0; c < numChannels; ++c) {
-                    const auto value = c < componentCount ? pixels[y * width + x][c] : c != 3 ? 0 : componentType{1};
+                    const componentType value = c < componentCount ? pixels[y * width + x][c]
+                                                : c != 3           ? componentType{0}
+                                                                   : componentType{1};
                     auto* target = data.data() + (y * pitch + x * numChannels + c) * sizeof(targetType);
                     const auto outValue = safe_clamp_cast_to<componentType, targetType>(value);
                     std::memcpy(target, &outValue, sizeof(targetType));
@@ -1493,9 +1450,9 @@ class ImageT : public Image {
         for (uint32_t y = 0; y < height; ++y) {
             for (uint32_t x = 0; x < width; ++x) {
                 for (uint32_t c = 0; c < numChannels; ++c) {
-                    const auto value = c < componentCount ? pixels[y * width + x][c]
-                                       : c != 3           ? 0
-                                                          : componentType{1};
+                    const componentType value = c < componentCount ? pixels[y * width + x][c]
+                                                : c != 3           ? componentType{0}
+                                                                   : componentType{1};
                     auto* target = data.data() + (y * pitch + x * numChannels + c) * sizeof(targetType);
                     const auto outValue = safe_clamp_cast_to<componentType, targetType>(value);
                     std::memcpy(target, &outValue, sizeof(targetType));
