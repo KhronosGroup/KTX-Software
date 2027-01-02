@@ -758,7 +758,7 @@ class Image {
 
     uint32_t getWidth() const { return width; }
     uint32_t getHeight() const { return height; }
-    uint32_t getPixelCount() const { return width * height; }
+    size_t getPixelCount() const { return width * height; }
     khr_df_transfer_e getTransferFunction() const { return transferFunction; }
     void setTransferFunction(khr_df_transfer_e tf) { transferFunction = tf; }
     khr_df_primaries_e getPrimaries() const { return primaries; }
@@ -1266,39 +1266,39 @@ class ImageT : public Image {
 
     virtual ImageT& transformColorSpace(const TransferFunction& decode, const TransferFunction& encode,
                                         const ColorPrimaryTransform* transformPrimaries) override {
-        uint32_t pixelCount = getPixelCount();
-        for (uint32_t i = 0; i < pixelCount; ++i) {
-            Color& c = pixels[i];
+        // ignore alpha channel
+        const uint32_t ncomps{std::min(componentCount, 3u)};
+        const size_t pixel_count{getPixelCount()};
+        for (size_t i = 0; i < pixel_count; ++i) {
+            Color& pixel = pixels[i];
             // Don't transform the alpha component.
-            uint32_t components = std::clamp(getComponentCount(), 0u, 3u);
             float intensity[3];
             float brightness[3];
 
             // Decode source transfer function
-            for (uint32_t comp = 0; comp < components; comp++) {
-                brightness[comp] = (float)(c[comp]) * Color::rcpOne();
-                intensity[comp] = decode.decode(brightness[comp]);
+            for (uint32_t c = 0; c < ncomps; ++c) {
+                brightness[c] = safe_clamp_cast_to<componentType, float>(pixel[c]) * Color::rcpOne();
+                intensity[c] = decode.decode(brightness[c]);
             }
 
             // If needed, transform primaries
             if (transformPrimaries != nullptr) {
                 float origIntensity[3] = { intensity[0], intensity[1], intensity[2] };
-                for (uint32_t j = 0; j < components; ++j) {
+                for (uint32_t j = 0; j < ncomps; ++j) {
                     intensity[j] = 0.f;
-                    for (uint32_t k = 0; k < components; ++k)
+                    for (uint32_t k = 0; k < ncomps; ++k)
                         intensity[j] += transformPrimaries->matrix[j][k] * origIntensity[k];
                 }
             }
 
             // Encode destination transfer function
-            for (uint32_t comp = 0; comp < components; comp++) {
-                brightness[comp] = encode.encode(intensity[comp]);
-                // clamp(value, color::min, color::max) is required as static_cast has platform-specific behaviors
-                // and on certain platforms can over or underflow
-                c.set(comp, std::clamp(
-                        roundf(brightness[comp] * static_cast<float>(Color::one())),
-                        static_cast<float>(Color::min()),
-                        static_cast<float>(Color::max())));
+            for (uint32_t c = 0; c < ncomps; ++c) {
+                brightness[c] = encode.encode(intensity[c]);
+                float val = brightness[c] * safe_clamp_cast_to<componentType, float>(Color::one());
+                if constexpr (std::is_integral_v<componentType>)
+                    val = roundf(val);
+                // Color::set will safely cast to target type
+                pixel.set(c, val);
             }
         }
         return *this;
