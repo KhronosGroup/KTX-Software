@@ -129,8 +129,7 @@ ktxTexture1_construct(ktxTexture1* This,
     }
 
     if (storageAllocation == KTX_TEXTURE_CREATE_ALLOC_STORAGE) {
-        This->dataSize
-                    = ktxTexture_calcDataSizeTexture(ktxTexture(This));
+        This->dataSize = ktxTexture1_calcDataSizeTexture(This);
         This->pData = malloc(This->dataSize);
         if (This->pData == NULL) {
             result = KTX_OUT_OF_MEMORY;
@@ -377,7 +376,7 @@ ktxTexture1_constructFromStreamAndHeader(ktxTexture1* This, ktxStream* pStream,
                                 /* Remove space for faceLodSize fields */
         This->dataSize = size - pos - This->numLevels * sizeof(ktx_uint32_t);
     } else {
-        This->dataSize = ktxTexture_calcDataSizeTexture(ktxTexture(This));
+        This->dataSize = ktxTexture1_calcDataSizeTexture(This);
     }
 
     /*
@@ -913,6 +912,20 @@ ktxTexture1_calcDataSizeLevels(ktxTexture1* This, ktx_uint32_t levels)
 /**
  * @memberof ktxTexture1 @private
  * @~English
+ * @brief Return the number of bytes needed to store all the image data for
+ *        a ktxTexture1.
+ *
+ * @param[in] This  pointer to the ktxTexture1 object of interest.
+ *
+ * @return          the data size in bytes.
+ */
+ktx_uint64_t ktxTexture1_calcDataSizeTexture(ktxTexture1* This) {
+    return ktxTexture1_calcDataSizeLevels(This, This->numLevels);
+}
+
+/**
+ * @memberof ktxTexture1 @private
+ * @~English
  *
  * @copydoc ktxTexture::ktxTexture_doCalcFaceLodSize
  */
@@ -1001,7 +1014,7 @@ ktxTexture1_GetImageOffset(ktxTexture1* This, ktx_uint32_t level,
     }
     if (faceSlice != 0) {
         ktx_size_t imageSize;
-        imageSize = ktxTexture_GetImageSize(ktxTexture(This), level);
+        imageSize = ktxTexture1_GetImageSize(This, level);
 #if (KTX_GL_UNPACK_ALIGNMENT != 4)
         if (This->isCubemap)
             _KTX_PAD4(imageSize); // Account for cubePadding.

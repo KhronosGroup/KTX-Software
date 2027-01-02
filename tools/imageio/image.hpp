@@ -18,9 +18,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 #include <KHR/khr_df.h>
 #include <fmt/format.h>
@@ -57,12 +60,8 @@
   #pragma GCC diagnostic pop
 #endif
 
-// cclamp to avoid conflict in toktx.cc with clamp template defined in scApp.
-template <typename T> inline T cclamp(T value, T low, T high) {
-    return (value < low) ? low : ((value > high) ? high : value);
-}
 template <typename T> inline T saturate(T value) {
-    return cclamp<T>(value, 0, 1.0f);
+    return std::clamp<T>(value, 0, 1.0f);
 }
 
 template <typename S> inline S maximum(S a, S b) { return (a > b) ? a : b; }
@@ -73,6 +72,102 @@ template <typename S> inline S minimum(S a, S b) { return (a < b) ? a : b; }
 #else
 #define INLINE __inline__
 #endif
+
+/* Safely clamp-then-cast given source component integral/float value to target
+ * integral/float value while taking signedness and overflows into account.
+ *
+ * It is advised to use this rather than simply `static_cast<targetType>(source)`
+ * because, at least for C++17, casting:
+ *  - [US] integral -> S integral is implementation-defined casting a value that
+ *    cannot be represented in destination signed integral type (and
+ *    CLang+UBSan rightfully complains about this). E.g.,
+ *    static_cast<int8_t>(200u); is implementation defined.
+ *  - [US] integral -> U integral is always safe BUT it ALWAYS performs:
+ *    source % 2^N where N is number of bits in destination type (e.g., 8 for
+ *    uint8_t/int8_t). In our use case, we want to clamp to max representable
+ *    value in destination and not perform modulo.
+ *  - float -> [SU] Integral is UB if source is out-of-range of destination's
+ *    integral type.
+ *  - [SU] integral -> float is always safe (at least for IEEE-754 floats)
+ *    because [u]int64_t sits comfortably within the rage of float32
+ *    (i.e., [~-3.4e+38,+3.4e38]).
+ *
+ * see: https://ece.uvic.ca/~frodo/cppdraft/n4659/html/conv#1.2
+ * */
+template <typename S, typename T>
+constexpr T safe_clamp_cast_to(S source) noexcept {
+    static_assert((std::is_integral_v<S> && !std::is_same_v<S, bool>) || std::is_same_v<S, float>,
+                  "source type S must be an integral or floating-point (only floats currently) value");
+    static_assert((std::is_integral_v<T> && !std::is_same_v<T, bool>) || std::is_same_v<T, float>,
+                  "target type T must be an integral or floating-point (only floats currently) value");
+    // shortcut: just return source if target type == source type
+    if constexpr (std::is_same_v<S, T>)
+        return source;
+    // we can't safely do integral <-> floating-point casts so we have to be careful here
+    else if constexpr (std::is_integral_v<T> && std::is_integral_v<S>) {
+        // [SU] Integral -> [SU] Integral (e.g., int16 and uint8_t)
+        const auto min_t = std::numeric_limits<T>::min();
+        const auto max_t = std::numeric_limits<T>::max();
+        if constexpr (std::is_signed_v<T> == std::is_signed_v<S>) {
+            //    S Integral -> S Integral
+            // or U Integral -> U Integral
+            if (source >= max_t) return max_t;
+            if (source <= min_t) return min_t;
+        } else if constexpr (std::is_signed_v<T>) {
+            // U Integral -> S Integral
+            using UT = std::make_unsigned_t<T>;
+            if (source >= static_cast<UT>(max_t)) return max_t;
+        } else {
+            // S Integral -> U Integral
+            if (source <= 0) return 0;
+            using US = std::make_unsigned_t<S>;
+            if (static_cast<US>(source) > max_t) return max_t;
+        }
+    } else if constexpr (std::is_integral_v<T>) {
+        // Float -> [SU] Integral
+        // according to C++17 spec [conv.double], it is UB to convert to out-of-range destination integral
+        constexpr auto max_t = std::numeric_limits<T>::max();
+        // treat NaNs as 0s
+        if (std::isnan(source)) return 0;
+        if constexpr (std::is_signed_v<T>) {
+            // Float -> S Integral
+            constexpr auto min_t = std::numeric_limits<T>::min();
+            if (source <= static_cast<S>(min_t)) return min_t;
+            if (source >= static_cast<S>(max_t)) return max_t;
+        } else {
+            // Float -> U Integral
+            if (source <= 0) return 0;
+            if (source >= static_cast<S>(max_t)) return max_t;
+        }
+    }
+
+    // [SU] Integral -> Float:
+    // for IEEE-754 floats, integrals are always within the range of a float
+    // => so no UB risk and just convert directly
+
+    // cast is now guranteed not to cause UB
+    return static_cast<T>(source);
+}
+
+/* compile-time testing just to be extra sure
+ * (because getting safe_clamp_cast_to right is crucial) */
+//static_assert(safe_clamp_cast_to<uint8_t, int8_t>(250u) == INT8_MAX);
+//static_assert(safe_clamp_cast_to<uint8_t, int16_t>(250u) == 250);
+//static_assert(safe_clamp_cast_to<uint16_t, int8_t>(UINT16_MAX) == INT8_MAX);
+//static_assert(static_cast<int8_t>(UINT16_MAX) == INT8_MAX);  //<-- this fails on my machine
+//static_assert(safe_clamp_cast_to<uint16_t, int16_t>(UINT16_MAX) == INT16_MAX);
+//static_assert(safe_clamp_cast_to<int64_t, uint32_t>(INT64_MAX) == UINT32_MAX);
+//static_assert(safe_clamp_cast_to<int64_t, uint8_t>(INT64_MAX - 1) == UINT8_MAX);
+//static_assert(static_cast<uint8_t>(INT64_MAX - 1) == UINT8_MAX);  //<-- this will fail!
+//static_assert(safe_clamp_cast_to<float, uint8_t>(300.0f) == 255);
+//static_assert(safe_clamp_cast_to<float, uint8_t>(200.0f) == 200);
+//static_assert(safe_clamp_cast_to<float, uint8_t>(5434369034.0f) == 255);
+//static_assert(safe_clamp_cast_to<float, uint8_t>(-300.0f) == 0);
+//static_assert(safe_clamp_cast_to<int64_t, float>(INT64_MAX) == INT64_MAX);
+//static_assert(safe_clamp_cast_to<int64_t, uint32_t>(INT64_MAX - UINT32_MAX) == UINT32_MAX);
+//static_assert(safe_clamp_cast_to<uint64_t, uint32_t>(UINT64_MAX - UINT32_MAX) == UINT32_MAX);
+//static_assert(static_cast<uint32_t>(INT64_MAX - UINT32_MAX) == UINT32_MAX);  //<-- fails; result is 0
+//static_assert(static_cast<uint32_t>(UINT64_MAX - UINT32_MAX) == UINT32_MAX);  //<-- fails; result is 0
 
 struct ColorPrimaryTransform {
     ColorPrimaryTransform() {}
@@ -406,46 +501,78 @@ struct ColorPrimariesAdobeRGB : public ColorPrimaries {
 template <typename componentType, uint32_t componentCount>
 class color_base {
 public:
+    using value_type = componentType;
+
+    componentType comps[componentCount];
+    // expect derived implementation to provide r[g[b[a]]] accessors
+
+    constexpr color_base() noexcept {
+      for (uint32_t i{0}; i < componentCount; ++i)
+          comps[i] = componentType{0};
+    }
+
     constexpr static uint32_t getComponentCount() { return componentCount; }
     constexpr static uint32_t getComponentSize() { return sizeof(componentType); }
-    constexpr static uint32_t getPixelSize() {
-        return componentCount * sizeof(componentType);
-    }
+    constexpr static uint32_t getPixelSize() { return componentCount * sizeof(componentType); }
+
     constexpr static componentType one() {
-        if (std::is_floating_point_v<componentType>)
+        if constexpr (std::is_floating_point_v<componentType>)
             return componentType{1};
         else
             return std::numeric_limits<componentType>::max();
     }
+
     constexpr static float rcpOne() {
-        if (std::is_floating_point_v<componentType>)
+        if constexpr (std::is_floating_point_v<componentType>)
             return 1.f;
         else
-            return 1.f / static_cast<float>(std::numeric_limits<componentType>::max());
+            return static_cast<float>(1.0 / static_cast<double>(std::numeric_limits<componentType>::max()));
     }
+
     constexpr static float halfUnit() {
-        if (std::is_floating_point_v<componentType>)
+        if constexpr (std::is_floating_point_v<componentType>)
             return 0.f;
         else
-            return 0.5f / static_cast<float>(std::numeric_limits<componentType>::max());
+            return static_cast<float>(0.5 / static_cast<double>(std::numeric_limits<componentType>::max()));
     }
+
     constexpr static componentType min() {
-        return std::numeric_limits<componentType>::min();
+        // Note: std::numeric_limits<T>::min() returns:
+        //  - the smallest representable value if componentType is integral (e.g., -128 for int8_t)
+        //    BUT NOT the smallest representable value for float types!
+        //  - smallest positive value (> 0) if componentType is floating-point!
+        //
+        // this is why we use std::numeric_limits<componentType>::lowest()!
+        // (I know; the standard's naming here is suboptimal to say the least ...)
+        return std::numeric_limits<componentType>::lowest();
     }
-    constexpr static componentType max() {
-        return std::numeric_limits<componentType>::max();
+
+    constexpr static componentType max() { return std::numeric_limits<componentType>::max(); }
+
+    constexpr const componentType& operator [](unsigned int i) const {
+        if (i > componentCount - 1) i = componentCount - 1;
+        return comps[i];
     }
-    componentType clamp(componentType value) {
-        return (value < min()) ? min() : ((value > max()) ? max() : value);
+
+    constexpr componentType& operator [](unsigned int i) {
+        if (i > componentCount - 1) i = componentCount - 1;
+        return comps[i];
+    }
+
+    template <typename T>
+    constexpr void set(uint32_t i, T val) noexcept {
+        if (i > componentCount - 1) i = componentCount - 1;
+        comps[i] = safe_clamp_cast_to<T, componentType>(val);
     }
 };
 
 struct vec3_base {
-    float r;
-    float g;
-    float b;
-    vec3_base() : r(0.0f), g(0.0f), b(0.0f) {}
-    vec3_base(float _r, float _g, float _b) : r(_r), g(_g), b(_b) {}
+    float r{0.f};
+    float g{0.f};
+    float b{0.f};
+    constexpr vec3_base() noexcept = default;
+    constexpr vec3_base(float _r, float _g, float _b) noexcept
+      : r(_r), g(_g), b(_b) {}
     void base_normalize() {
         float len = r * r + g * g + b * b;
         len = sqrtf(len);
@@ -457,9 +584,9 @@ struct vec3_base {
         }
     }
     void clamp(float _a, float _b) {
-        r = cclamp(r, _a, _b);
-        g = cclamp(g, _a, _b);
-        b = cclamp(b, _a, _b);
+        r = std::clamp(r, _a, _b);
+        g = std::clamp(g, _a, _b);
+        b = std::clamp(b, _a, _b);
     }
 };
 
@@ -507,183 +634,110 @@ class color { };
 template <typename componentType>
 class color<componentType, 4> : public color_base<componentType, 4> {
   public:
-    using value_type = componentType;
-    union {
-        componentType comps[4];
+    using color_base<componentType, 4>::comps;
 
-        struct {
-            componentType r;
-            componentType g;
-            componentType b;
-            componentType a;
-        };
-    };
-    color() {}
-    color(componentType _r, componentType _g, componentType _b,
-          componentType _a) : r(_r), g(_g), b(_b), a(_a) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 3) i = 3;
-        return comps[i];
+    constexpr inline const componentType& r() const { return comps[0]; }
+    constexpr inline const componentType& g() const { return comps[1]; }
+    constexpr inline const componentType& b() const { return comps[2]; }
+    constexpr inline const componentType& a() const { return comps[3]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+    constexpr inline componentType& g() { return comps[1]; }
+    constexpr inline componentType& b() { return comps[2]; }
+    constexpr inline componentType& a() { return comps[3]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r, componentType g, componentType b, componentType a) noexcept {
+        comps[0] = r;
+        comps[1] = g;
+        comps[2] = b;
+        comps[3] = a;
     }
-    componentType& operator [](unsigned int i) {
-        if (i > 3) i = 3;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 3) i = 3;
-        comps[i] = color_base<componentType, 4>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 3) i = 3;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 4;
-    }
+
     void normalize() {
-       vec3<componentType> v((float)r, (float)g, (float)b);
-       v.normalize();
-       r = (componentType)v.r;
-       g = (componentType)v.g;
-       b = (componentType)v.b;
+        vec3<componentType> v((float)r(), (float)g(), (float)b());
+        v.normalize();
+        r() = (componentType)v.r;
+        g() = (componentType)v.g;
+        b() = (componentType)v.b;
      }
  };
 
 template <typename componentType>
 class color<componentType, 3> : public color_base<componentType, 3> {
   public:
-    using value_type = componentType;
-    union {
-       componentType comps[3];
+    using color_base<componentType, 3>::comps;
 
-       struct {
-           componentType r;
-           componentType g;
-           componentType b;
-       };
-    };
-    color() {}
-    color(componentType _r, componentType _g, componentType _b) :
-        r(_r), g(_g), b(_b) {}
-    color(componentType _r, componentType _g, componentType _b, componentType) :
-       r(_r), g(_g), b(_b) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 2) i = 2;
-        return comps[i];
+    constexpr inline const componentType& r() const { return comps[0]; }
+    constexpr inline const componentType& g() const { return comps[1]; }
+    constexpr inline const componentType& b() const { return comps[2]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+    constexpr inline componentType& g() { return comps[1]; }
+    constexpr inline componentType& b() { return comps[2]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r, componentType g, componentType b) noexcept {
+        comps[0] = r;
+        comps[1] = g;
+        comps[2] = b;
     }
-    componentType& operator [](unsigned int i) {
-        if (i > 2) i = 2;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 2) i = 2;
-        comps[i] = color_base<componentType, 3>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 2) i = 2;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 3;
-    }
+    constexpr color(componentType r, componentType g, componentType b, componentType) noexcept : color(r, g, b) {}
+
     void normalize() {
-        vec3<componentType> v((float)r, (float)g, (float)b);
+        vec3<componentType> v((float)r(), (float)g(), (float)b());
         v.normalize();
-        r = (componentType)v.r;
-        g = (componentType)v.g;
-        b = (componentType)v.b;
+        r() = (componentType)v.r;
+        g() = (componentType)v.g;
+        b() = (componentType)v.b;
     }
 };
 
 template <typename componentType>
 class color<componentType, 2> : public color_base<componentType, 2> {
   public:
-    using value_type = componentType;
-    union {
-        componentType comps[2];
+    using color_base<componentType, 2>::comps;
 
-        struct {
-            componentType r;
-            componentType g;
-        };
-    };
-    color() {}
-    color(componentType _r, componentType _g) :
-       r(_r), g(_g) {}
-    color(componentType _r, componentType _g, componentType, componentType) :
-      r(_r), g(_g) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 1) i = 1;
-        return comps[i];
+    constexpr inline const componentType& r() const { return comps[0]; }
+    constexpr inline const componentType& g() const { return comps[1]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+    constexpr inline componentType& g() { return comps[1]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r, componentType g) noexcept {
+        comps[0] = r;
+        comps[1] = g;
     }
-    componentType& operator [](unsigned int i) {
-        if (i > 1) i = 1;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 1) i = 1;
-        comps[i] = color_base<componentType, 2>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 1) i = 1;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 2;
-    }
+    constexpr color(componentType r, componentType g, componentType, componentType) noexcept : color(r, g) {}
+
     void normalize() {
-        vec3<componentType> v((float)r, (float)g,
+        vec3<componentType> v((float)r(), (float)g(),
                               (float)gc_s[sizeof(componentType)] * 0.5f);
         v.normalize();
-        r = (componentType)v.r;
-        g = (componentType)v.g;
+        r() = (componentType)v.r;
+        g() = (componentType)v.g;
     }
 };
 
 template <typename componentType>
 class color<componentType, 1> : public color_base<componentType, 1> {
   public:
-    using value_type = componentType;
-    union {
-        componentType comps[1];
+    using color_base<componentType, 1>::comps;
 
-        struct {
-            componentType r;
-        };
-    };
-    color() {}
-    color(componentType _r) :
-       r(_r) {}
-    color(componentType _r, componentType, componentType, componentType) :
-       r(_r) {}
-    const componentType& operator [](unsigned int i) const {
-        if (i > 0) i = 0;
-        return comps[i];
-    }
-    componentType& operator [](unsigned int i) {
-        if (i > 0) i = 0;
-        return comps[i];
-    }
-    template <typename T>
-    void set(uint32_t i, T val) {
-        if (i > 0) i = 0;
-        comps[i] = color_base<componentType, 1>::clamp((componentType)val);
-    }
-    void set(uint32_t i, componentType val) {
-        if (i > 0) i = 0;
-        comps[i] = val;
-    }
-    constexpr uint32_t comps_count() const {
-        return 1;
-    }
+    constexpr inline const componentType& r() const { return comps[0]; }
+
+    constexpr inline componentType& r() { return comps[0]; }
+
+    constexpr color() noexcept = default;
+    constexpr color(componentType r) noexcept { comps[0] = r; }
+    constexpr color(componentType r, componentType, componentType, componentType) noexcept : color(r) {}
+
     void normalize() {
         // Normalizing single channel image doesn't make much sense
         // Here I assume single channel color is (X, 0, 0, 0)
-        if (r != 0)
-            r = (componentType)gc_s[sizeof(componentType)];
+        if (r() != 0)
+            r() = (componentType)gc_s[sizeof(componentType)];
     }
 };
 
@@ -704,7 +758,7 @@ class Image {
 
     uint32_t getWidth() const { return width; }
     uint32_t getHeight() const { return height; }
-    uint32_t getPixelCount() const { return width * height; }
+    size_t getPixelCount() const { return width * height; }
     khr_df_transfer_e getTransferFunction() const { return transferFunction; }
     void setTransferFunction(khr_df_transfer_e tf) { transferFunction = tf; }
     khr_df_primaries_e getPrimaries() const { return primaries; }
@@ -766,20 +820,23 @@ class Image {
 // Base class for template and specializations
 template<typename componentType, uint32_t componentCount>
 class ImageT : public Image {
+  static_assert(
+      (std::is_integral_v<componentType> && !std::is_same_v<componentType, bool>) ||
+      std::is_same_v<componentType, float>,
+      "componentType must be an integral or floating-point (currently only floats) value");
+
   friend class ImageT<componentType, 1>;
   friend class ImageT<componentType, 2>;
   friend class ImageT<componentType, 3>;
   friend class ImageT<componentType, 4>;
   public:
     using Color = color<componentType, componentCount>;
-    ImageT(uint32_t w, uint32_t h) : Image(w, h)
+    ImageT(uint32_t w, uint32_t h) : Image(w, h), freePixels{true}
     {
         size_t bytes = sizeof(Color) * w * h;
         pixels = (Color*)malloc(bytes);
         if (!pixels)
             throw std::bad_alloc();
-
-        freePixels = true;
 
         for (uint32_t p = 0; p < w * h; ++p)
             for(uint32_t c = 0; c < componentCount; ++c)
@@ -797,7 +854,7 @@ class ImageT : public Image {
     }
 
     const Color& operator() (uint32_t x, uint32_t y) const {
-       assert(x < width && y < height); return pixels[x + y * width];
+        assert(x < width && y < height); return pixels[x + y * width];
     }
     Color& operator() (uint32_t x, uint32_t y) {
         assert(x < width && y < height); return pixels[x + y * width];
@@ -823,6 +880,8 @@ class ImageT : public Image {
         return image;
     }
 
+    // TODO: if componentType is uint64_t, and a value instance val is, say, UINT64_MAX - UINT32_MAX,
+    //       the static_cast<uint32_t>(val) will give 0; this is not what we want.
     virtual std::vector<uint8_t> getUNORM(uint32_t numChannels, uint32_t targetBits, uint32_t sBits) const override {
         assert(numChannels <= componentCount);
         assert(targetBits == 8 || targetBits == 16 || targetBits == 32);
@@ -1003,68 +1062,26 @@ class ImageT : public Image {
 
     virtual std::vector<uint8_t> getUINT(uint32_t numChannels, uint32_t targetBits) const override {
         assert(numChannels <= componentCount);
-        assert(targetBits == 8 || targetBits == 16 || targetBits == 32 || targetBits == 64);
-
-        const uint32_t targetBytes = targetBits / 8;
-        std::vector<uint8_t> data(height * width * numChannels * targetBytes);
-
-        for (uint32_t y = 0; y < height; ++y) {
-            for (uint32_t x = 0; x < width; ++x) {
-                for (uint32_t c = 0; c < numChannels; ++c) {
-                    const auto value = c < componentCount ? pixels[y * width + x][c] : c != 3 ? 0 : componentType{1};
-                    auto* target = data.data() + (y * width * numChannels + x * numChannels + c) * targetBytes;
-
-                    if (targetBytes == 1) {
-                        const auto outValue = static_cast<uint8_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 2) {
-                        const auto outValue = static_cast<uint16_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 4) {
-                        const auto outValue = static_cast<uint32_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 8) {
-                        const auto outValue = static_cast<uint64_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    }
-                }
-            }
+        switch (targetBits) {
+            case 8:  return getUINTImpl<uint8_t>(numChannels);
+            case 16: return getUINTImpl<uint16_t>(numChannels);
+            case 32: return getUINTImpl<uint32_t>(numChannels);
+            case 64: return getUINTImpl<uint64_t>(numChannels);
+            default:
+                throw std::invalid_argument("target bits should be: 8, 16, 32, or 64");
         }
-
-        return data;
     }
 
     virtual std::vector<uint8_t> getSINT(uint32_t numChannels, uint32_t targetBits) const override {
         assert(numChannels <= componentCount);
-        assert(targetBits == 8 || targetBits == 16 || targetBits == 32 || targetBits == 64);
-
-        const uint32_t targetBytes = targetBits / 8;
-        std::vector<uint8_t> data(height * width * numChannels * targetBytes);
-
-        for (uint32_t y = 0; y < height; ++y) {
-            for (uint32_t x = 0; x < width; ++x) {
-                for (uint32_t c = 0; c < numChannels; ++c) {
-                    const auto value = c < componentCount ? pixels[y * width + x][c] : c != 3 ? 0 : componentType{1};
-                    auto* target = data.data() + (y * width * numChannels + x * numChannels + c) * targetBytes;
-
-                    if (targetBytes == 1) {
-                        const auto outValue = static_cast<int8_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 2) {
-                        const auto outValue = static_cast<int16_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 4) {
-                        const auto outValue = static_cast<int32_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    } else if (targetBytes == 8) {
-                        const auto outValue = static_cast<int64_t>(value);
-                        std::memcpy(target, &outValue, targetBytes);
-                    }
-                }
-            }
+        switch (targetBits) {
+            case 8:  return getSINTImpl<int8_t>(numChannels);
+            case 16: return getSINTImpl<int16_t>(numChannels); 
+            case 32: return getSINTImpl<int32_t>(numChannels);
+            case 64: return getSINTImpl<int64_t>(numChannels);
+            default:
+                throw std::invalid_argument("target bits should be: 8, 16, 32, or 64");
         }
-
-        return data;
     }
 
     virtual std::vector<uint8_t> getUINTPacked(uint32_t c0, uint32_t c1, uint32_t c2, uint32_t c3) const override {
@@ -1249,39 +1266,39 @@ class ImageT : public Image {
 
     virtual ImageT& transformColorSpace(const TransferFunction& decode, const TransferFunction& encode,
                                         const ColorPrimaryTransform* transformPrimaries) override {
-        uint32_t pixelCount = getPixelCount();
-        for (uint32_t i = 0; i < pixelCount; ++i) {
-            Color& c = pixels[i];
+        // ignore alpha channel
+        const uint32_t ncomps{std::min(componentCount, 3u)};
+        const size_t pixel_count{getPixelCount()};
+        for (size_t i = 0; i < pixel_count; ++i) {
+            Color& pixel = pixels[i];
             // Don't transform the alpha component.
-            uint32_t components = cclamp(getComponentCount(), 0u, 3u);
             float intensity[3];
             float brightness[3];
 
             // Decode source transfer function
-            for (uint32_t comp = 0; comp < components; comp++) {
-                brightness[comp] = (float)(c[comp]) * Color::rcpOne();
-                intensity[comp] = decode.decode(brightness[comp]);
+            for (uint32_t c = 0; c < ncomps; ++c) {
+                brightness[c] = safe_clamp_cast_to<componentType, float>(pixel[c]) * Color::rcpOne();
+                intensity[c] = decode.decode(brightness[c]);
             }
 
             // If needed, transform primaries
             if (transformPrimaries != nullptr) {
                 float origIntensity[3] = { intensity[0], intensity[1], intensity[2] };
-                for (uint32_t j = 0; j < components; ++j) {
+                for (uint32_t j = 0; j < ncomps; ++j) {
                     intensity[j] = 0.f;
-                    for (uint32_t k = 0; k < components; ++k)
+                    for (uint32_t k = 0; k < ncomps; ++k)
                         intensity[j] += transformPrimaries->matrix[j][k] * origIntensity[k];
                 }
             }
 
             // Encode destination transfer function
-            for (uint32_t comp = 0; comp < components; comp++) {
-                brightness[comp] = encode.encode(intensity[comp]);
-                // clamp(value, color::min, color::max) is required as static_cast has platform-specific behaviors
-                // and on certain platforms can over or underflow
-                c.set(comp, cclamp(
-                        roundf(brightness[comp] * static_cast<float>(Color::one())),
-                        static_cast<float>(Color::min()),
-                        static_cast<float>(Color::max())));
+            for (uint32_t c = 0; c < ncomps; ++c) {
+                brightness[c] = encode.encode(intensity[c]);
+                float val = brightness[c] * safe_clamp_cast_to<componentType, float>(Color::one());
+                if constexpr (std::is_integral_v<componentType>)
+                    val = roundf(val);
+                // Color::set will safely cast to target type
+                pixel.set(c, val);
             }
         }
         return *this;
@@ -1407,8 +1424,48 @@ class ImageT : public Image {
         }
     }
 
+    template <typename targetType>
+    std::vector<uint8_t> getUINTImpl(uint32_t numChannels) const {
+        size_t pitch{width * numChannels};
+        std::vector<uint8_t> data(height * pitch * sizeof(targetType));
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x) {
+                for (uint32_t c = 0; c < numChannels; ++c) {
+                    const componentType value = c < componentCount ? pixels[y * width + x][c]
+                                                : c != 3           ? componentType{0}
+                                                                   : componentType{1};
+                    auto* target = data.data() + (y * pitch + x * numChannels + c) * sizeof(targetType);
+                    const auto outValue = safe_clamp_cast_to<componentType, targetType>(value);
+                    std::memcpy(target, &outValue, sizeof(targetType));
+                }
+            }
+        }
+
+        return data;
+    }
+
+    template <typename targetType>
+    std::vector<uint8_t> getSINTImpl(uint32_t numChannels) const {
+        size_t pitch{width * numChannels};
+        std::vector<uint8_t> data(height * pitch * sizeof(targetType));
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x) {
+                for (uint32_t c = 0; c < numChannels; ++c) {
+                    const componentType value = c < componentCount ? pixels[y * width + x][c]
+                                                : c != 3           ? componentType{0}
+                                                                   : componentType{1};
+                    auto* target = data.data() + (y * pitch + x * numChannels + c) * sizeof(targetType);
+                    const auto outValue = safe_clamp_cast_to<componentType, targetType>(value);
+                    std::memcpy(target, &outValue, sizeof(targetType));
+                }
+            }
+        }
+
+        return data;
+    }
+
     Color* pixels;
-    bool freePixels;
+    const bool freePixels;
 };
 
 using r8color = color<uint8_t, 1>;

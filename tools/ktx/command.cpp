@@ -153,9 +153,9 @@ void OutputStream::write(const char* data, std::size_t size, Reporter& report) {
         report.fatal(rc::IO_FAILURE, "Failed to write output file \"{}\": {}.", fmtOutFile(filepath), errnoMessage());
 }
 
-void OutputStream::writeKTX2(ktxTexture* texture, Reporter& report) {
+void OutputStream::writeKTX2(ktxTexture2* texture, Reporter& report) {
     StreambufStream<std::streambuf*> stream(activeStream->rdbuf(), std::ios::out | std::ios::binary);
-    const auto ret = ktxTexture_WriteToStream(texture, stream.stream());
+    const auto ret = ktxTexture2_WriteToStream(texture, stream.stream());
     if (KTX_SUCCESS != ret) {
         if (!isStdout())
             std::filesystem::remove(DecodeUTF8Path(filepath).c_str());

@@ -71,12 +71,14 @@
 #define MINIZ_LITTLE_ENDIAN 1
 #endif
 
-#if MINIZ_X86_OR_X64_CPU
-// Set MINIZ_USE_UNALIGNED_LOADS_AND_STORES to 1 on CPU's that permit efficient integer loads and stores from unaligned addresses.
-#define MINIZ_USE_UNALIGNED_LOADS_AND_STORES 1
+#ifndef MINIZ_USE_UNALIGNED_LOADS_AND_STORES
+  #if MINIZ_X86_OR_X64_CPU
+  // Set MINIZ_USE_UNALIGNED_LOADS_AND_STORES to 1 on CPU's that permit efficient integer loads and stores from unaligned addresses.
+  #define MINIZ_USE_UNALIGNED_LOADS_AND_STORES 1
+  #endif
 #endif
 
-// Using unaligned loads and stores causes errors when using UBSan. Jam it off.
+// Using unaligned loads and stores causes errors when using UBSan. Jam it off. __has_feature is a CLang-only feature!
 #if defined(__has_feature)
 #if __has_feature(undefined_behavior_sanitizer)
 #undef MINIZ_USE_UNALIGNED_LOADS_AND_STORES

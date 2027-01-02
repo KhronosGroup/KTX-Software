@@ -148,8 +148,8 @@ void Texture::loadMetadata() {
         kvdSize = header.keyValueData.byteLength;
     }
     if (header.supercompressionGlobalData.byteLength != 0) {
-        sgdData = rawData.data() + header.dataFormatDescriptor.byteOffset;
-        sgdSize = header.dataFormatDescriptor.byteLength;
+        sgdData = rawData.data() + header.supercompressionGlobalData.byteOffset;
+        sgdSize = header.supercompressionGlobalData.byteLength;
     }
 }
 
@@ -202,7 +202,7 @@ CompareResult compareSFloat32(const char* rawLhs, const char* rawRhs, std::size_
 
     for (std::size_t i = 0; i < count; ++i) {
         const auto diff = std::abs(lhs[i] - rhs[i]);
-        const auto absMin = std::min(std::abs(lhs[1]), std::abs(rhs[1]));
+        const auto absMin = std::min(std::abs(lhs[i]), std::abs(rhs[i]));
         if (diff > tolerance * absMin)
             return CompareResult{false, diff, i, i * element_size};
     }
@@ -356,16 +356,21 @@ bool compare(Texture& lhs, Texture& rhs, float tolerance) {
     if (lhs.kvdSize != rhs.kvdSize || std::memcmp(lhs.kvdData, rhs.kvdData, lhs.kvdSize) != 0)
         return mismatch("Mismatching KVD");
 
-    if (!lhs.transcoded)
+    if (!lhs.transcoded && !(!lhs.sgdData && !rhs.sgdData)) {
+        // if anyone is nullptr while the other isn't => fail
+        if ((!lhs.sgdData && rhs.sgdData) || (lhs.sgdData && !rhs.sgdData))
+            return mismatch("Mismatching SGD");
+        // otherwise, check data sizes and memcmp (TODO: memcmp can cause issues on C++; better to just explicitly compare the entries...)
         if (lhs.sgdSize != rhs.sgdSize || std::memcmp(lhs.sgdData, rhs.sgdData, lhs.sgdSize) != 0)
             return mismatch("Mismatching SGD");
+    }
 
     // If the tolerance is 1 or above and data is normalized, accept every image data as matching
     if (isNormalized && tolerance >= 1.0f)
         return true;
 
     for (uint32_t levelIndex = 0; levelIndex < lhs->numLevels; ++levelIndex) {
-        const auto imageSize = ktxTexture_GetImageSize(ktxTexture(lhs.handle.get()), levelIndex);
+        const auto imageSize = ktxTexture2_GetImageSize(lhs.handle.get(), levelIndex);
         const auto imageWidth = std::max(1u, lhs->baseWidth >> levelIndex);
         const auto imageHeight = std::max(1u, lhs->baseHeight >> levelIndex);
         const auto imageDepth = std::max(1u, lhs->baseDepth >> levelIndex);

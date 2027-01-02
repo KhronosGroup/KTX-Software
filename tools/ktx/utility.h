@@ -359,7 +359,7 @@ public:
         }
         // Release our ktxTexture resource
         if (handle_ != nullptr) {
-            ktxTexture_Destroy(ktxTexture(handle_));
+            ktxTexture2_Destroy(handle_);
             handle_ = nullptr;
         }
         // Take ownership of other's ktxTexture resource
@@ -370,7 +370,7 @@ public:
 
     ~KTXTexture2() {
         if (handle_ != nullptr) {
-            ktxTexture_Destroy(ktxTexture(handle_));
+            ktxTexture2_Destroy(handle_);
             handle_ = nullptr;
         }
     }

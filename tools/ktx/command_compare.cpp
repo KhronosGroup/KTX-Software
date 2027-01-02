@@ -2437,8 +2437,8 @@ void CommandCompare::compareImagesPerPixel(PrintDiff& diff, InputStreams& stream
 
         // Size returned by libktx is only for a single layer/face/slice
         const std::size_t imageSizes[2] = {
-            ktxTexture_GetImageSize(textures[0], level) * texelBlockDims.z,
-            ktxTexture_GetImageSize(textures[1], level) * texelBlockDims.z
+            ktxTexture2_GetImageSize(textures[0], level) * texelBlockDims.z,
+            ktxTexture2_GetImageSize(textures[1], level) * texelBlockDims.z
         };
 
         for (uint32_t layer = 0; layer < maxNumLayers; ++layer) {

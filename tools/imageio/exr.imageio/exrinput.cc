@@ -202,7 +202,7 @@ void ExrInput::readImage(void* outputBuffer, size_t bufferByteCount,
         throw std::runtime_error(fmt::format("EXR load error: "
                 "Requested format conversion to different channels is not supported."));
 
-    const auto targetBitDepth = targetFormat.samples[0].bitLength + 1;
+    const auto targetBitDepth = targetFormat.samples[0].bitLengthMinusOne + 1;
     const bool targetL = targetFormat.samples[0].qualifierLinear;
     const bool targetE = targetFormat.samples[0].qualifierExponent;
     const bool targetS = targetFormat.samples[0].qualifierSigned;

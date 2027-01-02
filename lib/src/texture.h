@@ -49,8 +49,6 @@ typedef struct ktxTexture_vtblInt {
             This->_protected->_vtbl.calcDataSizeLevels(This, levels);
 #define ktxTexture_calcFaceLodSize(This, level) \
             This->_protected->_vtbl.calcFaceLodSize(This, level);
-#define ktxTexture_calcLevelOffset(This, level) \
-            This->_protected->_vtbl.calcLevelOffset(This, level);
 
 /**
  * @memberof ktxTexture

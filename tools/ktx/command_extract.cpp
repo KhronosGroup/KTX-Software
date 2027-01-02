@@ -430,7 +430,7 @@ void CommandExtract::executeExtract() {
                 !options.fragmentURI.mip.contains(levelIndex))
             continue;
 
-        std::size_t imageSize = ktxTexture_GetImageSize(texture, levelIndex);
+        std::size_t imageSize = ktxTexture2_GetImageSize(texture, levelIndex);
         const auto imageWidth = std::max(1u, texture->baseWidth >> levelIndex);
         const auto imageHeight = std::max(1u, texture->baseHeight >> levelIndex);
         const auto imageDepth = std::max(1u, texture->baseDepth >> levelIndex);
@@ -464,7 +464,7 @@ void CommandExtract::executeExtract() {
                     OutputStream file(outputFilepath, *this);
                     for (uint32_t depthIndex = 0; depthIndex < imageDepth; ++depthIndex) {
                         ktx_size_t imageOffset;
-                        ktxTexture_GetImageOffset(texture, levelIndex, layerIndex, faceIndex + depthIndex, &imageOffset);
+                        ktxTexture2_GetImageOffset(texture, levelIndex, layerIndex, faceIndex + depthIndex, &imageOffset);
                         const char* imageData = reinterpret_cast<const char*>(texture->pData) + imageOffset;
                         file.write(imageData, imageSize, *this);
                     }
@@ -478,7 +478,7 @@ void CommandExtract::executeExtract() {
                         continue; // Skip
 
                     ktx_size_t imageOffset;
-                    ktxTexture_GetImageOffset(texture, levelIndex, layerIndex, faceIndex + depthIndex, &imageOffset);
+                    ktxTexture2_GetImageOffset(texture, levelIndex, layerIndex, faceIndex + depthIndex, &imageOffset);
                     char* depthSliceData = reinterpret_cast<char*>(texture->pData) + imageOffset;
 
                     const auto outputFilepath = !isMultiOutput ? options.outputPath :
@@ -604,7 +604,7 @@ void CommandExtract::unpackAndSave422(std::string filepath, bool appendExtension
     assert(format.find(KHR_DF_CHANNEL_YUVSDA_Y));
     // Create a custom format with the same precision but with only 3 channels
     // Reuse similar 4 channel VkFormats and drop the last channel (There is no RGB variant of 10X6 and 12X4)
-    const auto precision = format.find(KHR_DF_CHANNEL_YUVSDA_Y)->bitLength + 1u;
+    const auto precision = format.find(KHR_DF_CHANNEL_YUVSDA_Y)->bitLengthMinusOne + 1u;
     auto unpackedFormat = createFormatDescriptor(
             precision == 8 ? VK_FORMAT_R8G8B8A8_UNORM :
             precision == 10 ? VK_FORMAT_R10X6G10X6B10X6A10X6_UNORM_4PACK16 :
@@ -646,22 +646,22 @@ void CommandExtract::unpackAndSave422(std::string filepath, bool appendExtension
         case KHR_DF_CHANNEL_YUVSDA_Y:
             if (y0Bits != 0) {
                 y1Offset = sample.bitOffset;
-                y1Bits = sample.bitLength + 1;
+                y1Bits = sample.bitLengthMinusOne + 1;
                 y1PositionX = sample.samplePosition0;
             } else {
                 y0Offset = sample.bitOffset;
-                y0Bits = sample.bitLength + 1;
+                y0Bits = sample.bitLengthMinusOne + 1;
                 y0PositionX = sample.samplePosition0;
             }
             break;
         case KHR_DF_CHANNEL_YUVSDA_U:
             uOffset = sample.bitOffset;
-            uBits = sample.bitLength + 1;
+            uBits = sample.bitLengthMinusOne + 1;
             uPositionX = sample.samplePosition0;
             break;
         case KHR_DF_CHANNEL_YUVSDA_V:
             vOffset = sample.bitOffset;
-            vBits = sample.bitLength + 1;
+            vBits = sample.bitLengthMinusOne + 1;
             vPositionX = sample.samplePosition0;
             break;
         default:
@@ -786,11 +786,11 @@ void CommandExtract::savePNG(std::string filepath, bool appendExtension,
 
     auto addChannel = [&](uint32_t dstChannel, const FormatDescriptor::sample* sample) {
         srcOffsets[packedChannelCount] = sample->bitOffset;
-        srcBits[packedChannelCount] = sample->bitLength + 1;
+        srcBits[packedChannelCount] = sample->bitLengthMinusOne + 1;
         dstChannels[packedChannelCount] = dstChannel;
         packedChannelCount++;
 
-        if (sample->bitLength >= 8) {
+        if (sample->bitLengthMinusOne + 1 > 8) {
             bitDepth = 16;
         }
     };
@@ -948,7 +948,7 @@ void CommandExtract::saveEXR(std::string filepath, bool appendExtension,
             if (const auto sample = format.find(channelId))
                 channels.push_back({
                         sample->bitOffset,
-                        sample->bitLength + 1u,
+                        sample->bitLengthMinusOne + 1u,
                         channelName,
                         sample->qualifierFloat != 0,
                         sample->qualifierSigned != 0,
