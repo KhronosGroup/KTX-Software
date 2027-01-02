@@ -2136,8 +2136,9 @@ void CommandCreate::executeCreate() {
     //  We don't want to capture mipmap generation options if mipmap generation
     //  is not activated (because looking at kv metadata might give the wrong
     //  impression that mipmaps were generated).
-    const auto writerScParams = fmt::format("{}{}{}{}{}",
+    const auto writerScParams = fmt::format("{}{}{}{}{}{}",
         options.encodeASTC ? options.astcOptions : "",
+        options.bcnOptions,
         options.codecOptions,
         options.commonOptions,
         options.mipmapGenerate ? options.mipmapGenerationOptions : "",
