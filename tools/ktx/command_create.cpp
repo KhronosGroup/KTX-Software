@@ -14,6 +14,7 @@
 #include "format_descriptor.h"
 #include "formats.h"
 #include "utility.h"
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <regex>
@@ -57,6 +58,7 @@ struct OptionsCreate {
     inline static const char* k1D = "1d";
     inline static const char* kCubemap = "cubemap";
     inline static const char* kRaw = "raw";
+    inline static const char* kNoWarnOnLargeTextures = "no-warn-on-large-textures";
     inline static const char* kWidth = "width";
     inline static const char* kHeight = "height";
     inline static const char* kDepth = "depth";
@@ -96,6 +98,7 @@ struct OptionsCreate {
     VkFormat vkFormat = VK_FORMAT_UNDEFINED;
     FormatDescriptor formatDesc;
     bool raw = false;
+    bool noWarnOnLargeTextures = false;
 
     std::optional<uint32_t> width;
     std::optional<uint32_t> height;
@@ -115,6 +118,8 @@ struct OptionsCreate {
     std::optional<basisu::Resampler::Boundary_Op> mipmapWrap;
     basisu::Resampler::Boundary_Op defaultMipmapWrap =
                                        basisu::Resampler::Boundary_Op::BOUNDARY_CLAMP;
+    std::string mipmapGenerationOptions{};  /// Capture mipmap generation options
+
     std::optional<std::string> swizzle; /// Sets KTXswizzle
     std::optional<std::string> swizzleInput; /// Used to swizzle the input image data
 
@@ -158,6 +163,8 @@ struct OptionsCreate {
                 (k1D, "Create a 1D texture. If not set the texture will be a 2D or 3D texture.")
                 (kCubemap, "Create a cubemap texture. If not set the texture will be a 2D or 3D texture.")
                 (kRaw, "Create from raw image data.")
+                (kNoWarnOnLargeTextures, "Disable the warning about base-level texture dimensions exceeding"
+                    " 16384 texels. Only use when knowingly processing very large textures.")
                 (kWidth, "Base level width in pixels. Required with --raw. For non-raw, if not set,"
                     " the image width is used otherwise the image is resampled to this width and"
                     " any provided mip levels are resampled proportionately. For non-raw it enables"
@@ -444,10 +451,22 @@ struct OptionsCreate {
         return result;
     }
 
+    void captureMipmapGenerationOption(const char* name) {
+        mipmapGenerationOptions += fmt::format(" --{}", name);
+    }
+
+    template <typename T>
+    T captureMipmapGenerationOption(cxxopts::ParseResult& args, const char* name) {
+        const T value = args[name].as<T>();
+        mipmapGenerationOptions += fmt::format(" --{} {}", name, value);
+        return value;
+    }
+
     void process(cxxopts::Options&, cxxopts::ParseResult& args, Reporter& report) {
         _1d = args[k1D].as<bool>();
         cubemap = args[kCubemap].as<bool>();
         raw = args[kRaw].as<bool>();
+        noWarnOnLargeTextures = args[kNoWarnOnLargeTextures].as<bool>();
 
         if (args[kWidth].count())
             width = args[kWidth].as<uint32_t>();
@@ -461,7 +480,11 @@ struct OptionsCreate {
             levels = args[kLevels].as<uint32_t>();
 
         mipmapRuntime = args[kRuntimeMipmap].as<bool>();
-        mipmapGenerate = args[kGenerateMipmap].as<bool>();
+      
+        if (args[kGenerateMipmap].count()) {
+            mipmapGenerate = true;
+            captureMipmapGenerationOption(kGenerateMipmap);
+        }
 
         if (args[kMipmapFilter].count()) {
             static const std::unordered_set<std::string> filter_table{
@@ -483,13 +506,13 @@ struct OptionsCreate {
                 "quadratic_mix",
             };
 
-            mipmapFilter = to_lower_copy(args[kMipmapFilter].as<std::string>());
+            mipmapFilter = to_lower_copy(captureMipmapGenerationOption<std::string>(args, kMipmapFilter));
             if (filter_table.count(*mipmapFilter) == 0)
                 report.fatal_usage("Invalid or unsupported mipmap filter specified as --mipmap-filter argument: \"{}\".", *mipmapFilter);
         }
 
         if (args[kMipmapFilterScale].count())
-            mipmapFilterScale = args[kMipmapFilterScale].as<float>();
+            mipmapFilterScale = captureMipmapGenerationOption<float>(args, kMipmapFilterScale);
 
         if (args[kMipmapWrap].count()) {
             static const std::unordered_map<std::string, basisu::Resampler::Boundary_Op> wrap_table{
@@ -498,7 +521,7 @@ struct OptionsCreate {
                 { "reflect", basisu::Resampler::Boundary_Op::BOUNDARY_REFLECT },
             };
 
-            const auto wrapStr = to_lower_copy(args[kMipmapWrap].as<std::string>());
+            const auto wrapStr = to_lower_copy(captureMipmapGenerationOption<std::string>(args, kMipmapWrap));
             const auto it = wrap_table.find(wrapStr);
             if (it == wrap_table.end())
                 report.fatal_usage("Invalid or unsupported mipmap wrap mode specified as --mipmap-wrap argument: \"{}\".", wrapStr);
@@ -897,6 +920,10 @@ Create a KTX2 file from various input files.
     The number of input-files specified must match the expected number of input
     images based on the used options.
 
+    If any base-level texture dimension exceeds 16384 texels, a warning is
+    printed because some GPUs may not support the resulting texture. The warning
+    can be suppressed with @b \--no-warn-on-large-textures.
+
 @section ktx\_create\_options OPTIONS
   @subsection ktx\_create\_options\_general General Options
     The following are available:
@@ -953,6 +980,10 @@ Create a KTX2 file from various input files.
             Cubemap Orientation, for more details.</dd>
         <dt>\--raw</dt>
         <dd>Create from raw image data.</dd>
+        <dt>\--no-warn-on-large-textures</dt>
+        <dd>Disable the warning about base-level texture dimensions exceeding
+            16384 texels. Only use when knowingly processing very large
+            textures.</dd>
         <dt>\--width</dt>
         <dd>Base level width in pixels. Required with @b \--raw. For non-raw, if not
             set, the image width is used otherwise the image is resampled to this width
@@ -2100,11 +2131,17 @@ void CommandCreate::executeCreate() {
 
     compress(texture, options);
 
-    // Add KTXwriterScParams metadata if ASTC encoding, BCn encoding, BasisU encoding, or other
-    // supercompression was used
-    auto writerScParams =
-        fmt::format("{}{}{}{}{}", options.astcOptions, options.bcnOptions, options.codecOptions,
-                    options.commonOptions, options.compressOptions);
+    // Add KTXwriterScParams metadata if ASTC encoding, BasisU encoding, or other supercompression was used
+    // Note:
+    //  We don't want to capture mipmap generation options if mipmap generation
+    //  is not activated (because looking at kv metadata might give the wrong
+    //  impression that mipmaps were generated).
+    const auto writerScParams = fmt::format("{}{}{}{}{}",
+        options.encodeASTC ? options.astcOptions : "",
+        options.codecOptions,
+        options.commonOptions,
+        options.mipmapGenerate ? options.mipmapGenerationOptions : "",
+        options.compressOptions);
     if (writerScParams.size() > 0) {
         // Options always contain a leading space
         assert(writerScParams[0] == ' ');
@@ -2115,6 +2152,12 @@ void CommandCreate::executeCreate() {
 
     // Save output file
     outputFile.writeKTX2(texture, *this);
+
+    constexpr uint32_t commonDimensionLimit = 16384;
+    const auto maxDimension = std::max({texture->baseWidth, texture->baseHeight, texture->baseDepth});
+    if (!options.noWarnOnLargeTextures && maxDimension > commonDimensionLimit)
+        warning("Texture dimension {} exceeds {} texels; some GPUs may not support this texture.",
+                maxDimension, commonDimensionLimit);
 }
 
 // -------------------------------------------------------------------------------------------------

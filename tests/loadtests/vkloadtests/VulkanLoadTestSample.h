@@ -61,7 +61,9 @@ class VulkanLoadTestSample : public LoadTestSample {
         return title;
     }
 
-    bool transcodeIfNeeded(ktxTexture* kTexture);
+    bool transcodeIfNeeded(ktxTexture* kTexture,
+                           ktx_transcode_fmt_e otf = KTX_TTF_NOSELECTION,
+                           vk::ComponentMapping* pSwizzle = nullptr);
 
     typedef VulkanLoadTestSample* (*PFN_create)(VulkanContext&,
                                     uint32_t width, uint32_t height,

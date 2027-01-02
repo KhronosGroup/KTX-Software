@@ -234,7 +234,12 @@ InstancedSampleBase::processArgs(std::string sArgs)
     while ((ch = ap.getopt(nullptr, longopts, nullptr)) != -1) {
         switch (ch) {
             case 0: break;
-            default: assert(false); // Error in args in sample table.
+            default:
+                std::stringstream message;
+                // typeid(*this).name() gives a mangled name so be explicit.
+                message << "InstancedSampleBase:" << " Invalid option." << std::endl
+                        << "Usage: [--external] [--linear-tiling] file";
+                throw std::runtime_error(message.str());
         }
     }
     assert(ap.optind < argv.size());

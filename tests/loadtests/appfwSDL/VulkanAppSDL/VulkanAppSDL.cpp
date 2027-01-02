@@ -128,8 +128,12 @@ VulkanAppSDL::initialize(Args& args)
     hdr = true;
 #endif
 
-    // Apple locked systems also have no way to pass command-line options to bundled apps.
-    // These are not disabled so that they can be changed when debugging.
+    // Apple locked systems also have no way to pass command-line options to
+    // bundled apps. CLI opts are not disabled for these platforms so that they
+    // can be changed when debugging.
+
+    // Passing arguments in the form opt=val down to the application must be supported.
+    // Don't do anything here to break that.
     for (uint32_t i = 1; i < args.size(); i++) {
         if (args[i].compare("--validate") == 0) {
             validate = true;
@@ -375,6 +379,7 @@ VulkanAppSDL::windowResized()
 
 #define GUARD_UNSET_SURFACE_SIZE 1
 #define LOG_RESIZE 0
+#define LOG_SAFE_AREA 0
 void
 VulkanAppSDL::resizeWindow(int width, int height)
 {
@@ -471,7 +476,7 @@ VulkanAppSDL::resizeWindow(int width, int height)
 #endif
         textOverlay->resize(safeRenderArea);
         updateTextOverlay();
-#if 0
+#if LOG_SAFE_AREA
         std::cerr << "resize: w_width = " << w_width << ", w_height = " << w_height
                   << ", event.width = " << width << ", event.height = " << height
                   << ", sRA.w = " << safeRenderArea.extent.width
@@ -2025,6 +2030,7 @@ VulkanAppSDL::showDebugReport(uint32_t mbFlags, const std::string title,
     int buttonid;
     if (!SDL_ShowMessageBox(&messageboxdata, &buttonid)) {
         SDL_Log("error displaying message box");
+        return 0;
     }
     if (buttonid == -1) {
         SDL_Log("no selection");
